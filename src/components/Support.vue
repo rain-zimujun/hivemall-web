@@ -17,7 +17,8 @@ import { useRouter } from 'vue-router'
 import { state, mall, showSupport, notify } from '../store'
 import { demo } from '../mode'
 import { type Order, formatPrice, statusText } from '../domain'
-import { decide, type ReplyAction } from '../services/intent'
+import { orderChoice, type ReplyAction } from '../services/intent'
+import { remoteSupport, resolveSupport, SupportUnavailable } from '../services/support'
 import { type ChatLine, type DeskLink, link, redact } from '../services/desk'
 import Art from './Art.vue'
 type Line = ChatLine & { actions?: ReplyAction[] }
@@ -32,7 +33,7 @@ const dialog = ref<HTMLElement>()
 const speaking = ref(false),
   hearing = ref(false),
   micHint = ref(false),
-  busy = ref(false)
+  busy = ref('')
 const deskId = ref(''),
   seat = ref('')
 const connected = computed(() => !!seat.value)
@@ -45,7 +46,21 @@ const actions: Record<ReplyAction, string> = {
   shop: '浏览商品',
   status: '查订单状态',
   product: '商品详情',
+  refundGuide: '怎么办理退款',
+  refundProgress: '查退款进度',
+  cancelGuide: '怎么取消订单',
+  withdrawGuide: '怎么取消退款',
+  addressGuide: '修改收货地址',
 }
+const askAgain = new Set<ReplyAction>([
+  'status',
+  'handoff',
+  'refundGuide',
+  'refundProgress',
+  'cancelGuide',
+  'withdrawGuide',
+  'addressGuide',
+])
 const shortcuts = computed(() =>
   product.value
     ? ['介绍这件商品', '怎么加购', '如何下单', '转人工']
@@ -58,6 +73,8 @@ const welcome = () =>
       ? '你好，想了解这件商品的价格、规格，还是购买步骤？'
       : '你好，我是小蜂。可以帮你查订单、找商品，或了解购物流程。'
 const lines = ref<Line[]>([{ from: 'bot', text: welcome() }])
+let previous: string | undefined
+let pending: AbortController | undefined
 let serial = 0,
   desk: DeskLink | undefined,
   recognition: Recognition | undefined
@@ -95,13 +112,15 @@ function leaveDesk() {
 }
 function clear() {
   serial++
+  pending?.abort()
+  previous = undefined
   silence()
   stopMic()
   leaveDesk()
   order.value = null
   product.value = null
   options.value = []
-  busy.value = false
+  busy.value = ''
   input.value = ''
   state.supportOrder = null
   state.supportProduct = null
@@ -205,7 +224,7 @@ function handoff() {
     return
   }
   serial++
-  busy.value = false
+  busy.value = ''
   silence()
   stopMic()
   deskId.value = crypto.randomUUID()
@@ -234,6 +253,7 @@ function handoff() {
   say('已暂停自动回复。打开下方演示坐席页并点击接单，即可在两个标签页间对话。', [], 'system')
 }
 async function checkStatus(turn: number) {
+  busy.value = '正在核对订单…'
   if (!state.user) {
     say('需要登录后才能查询你的订单。', ['orders'])
     return
@@ -263,7 +283,11 @@ async function send(value = input.value) {
   silence()
   stopMic()
   const turn = ++serial
+  pending?.abort()
   input.value = ''
+  const lastIntent = previous
+  previous = undefined
+  const shown = options.value
   options.value = []
   lines.value.push({ from: 'user', text })
   scroll()
@@ -271,31 +295,58 @@ async function send(value = input.value) {
     desk?.send({ type: 'message', seat: seat.value, from: 'user', text: redact(text) })
     return
   }
-  busy.value = true
+  busy.value = '正在查询…'
+  const controller = new AbortController()
+  pending = controller
+  const timer = setTimeout(() => controller.abort(), 1800)
   try {
+    const index = orderChoice(text)
+    if (index !== undefined && shown.length) {
+      if (!shown[index]) {
+        options.value = shown
+        previous = lastIntent
+        say('没有这个选项，请从下面的订单中选择。')
+        return
+      }
+      product.value = null
+      order.value = shown[index]
+      await checkStatus(turn)
+      if (turn === serial) previous = lastIntent
+      return
+    }
     const p = product.value
-    const result = decide(text, {
-      selected: !!order.value,
-      productName: p?.goodsName,
-      productIntro: p?.goodsIntro,
-      productPrice: p ? '售价 ¥' + formatPrice(p.sellingPrice) : undefined,
-    })
-    if (result.intent === 'HANDOFF') handoff()
-    else if (result.intent === 'STATUS') await checkStatus(turn)
+    const result = await resolveSupport(
+      text,
+      {
+        previous: lastIntent,
+        selected: !!order.value,
+        productName: p?.goodsName,
+        productIntro: p?.goodsIntro,
+        productPrice: p ? '售价 ¥' + formatPrice(p.sellingPrice) : undefined,
+      },
+      controller.signal,
+    )
+    if (turn !== serial) return
+    if (result.operation === 'handoff') {
+      handoff()
+      return
+    }
+    if (result.operation === 'status') await checkStatus(turn)
     else say(result.text, result.actions)
-  } catch {
-    if (turn === serial) say('现在无法核对订单，请到订单页刷新后再试。', ['orders'])
+    if (turn === serial) previous = result.context
+  } catch (err) {
+    if (turn !== serial) return
+    if (err instanceof SupportUnavailable)
+      say('暂时连不上智能客服。请稍后再试，或打开订单页自行查看。', ['orders'])
+    else say('现在无法核对订单，请到订单页刷新后再试。', ['orders'])
   } finally {
-    if (turn === serial) busy.value = false
+    clearTimeout(timer)
+    if (pending === controller) pending = undefined
+    if (turn === serial) busy.value = ''
   }
 }
-function select(o: Order) {
-  product.value = null
-  order.value = o
-  void send('查订单状态')
-}
 function go(action: ReplyAction) {
-  if (action === 'status' || action === 'handoff') {
+  if (askAgain.has(action)) {
     void send(actions[action])
     return
   }
@@ -329,6 +380,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   serial++
+  pending?.abort()
   silence()
   stopMic()
   leaveDesk()
@@ -356,9 +408,13 @@ function stopHandoff() {
               ? connected
                 ? '人工接待中'
                 : '等待演示坐席接单'
-              : demo
-                ? '本地体验 · 自动回复'
-                : '自助服务 · 商城问答'
+              : remoteSupport
+                ? demo
+                  ? '示例商城 · 智能问答'
+                  : '智能问答 · 在线'
+                : demo
+                  ? '本地体验 · 自动回复'
+                  : '自助服务 · 商城问答'
           }}
         </small>
       </div>
@@ -402,12 +458,14 @@ function stopHandoff() {
         </div>
       </div>
       <div v-if="options.length && !deskId" class="chat-options choices">
-        <button v-for="o in options" :key="o.orderNo" @click="select(o)">
-          尾号 {{ o.orderNo.slice(-4) }} · {{ o.newBeeMallOrderItemVOS[0]?.goodsName }}
+        <button v-for="(o, i) in options" :key="o.orderNo" @click="send('第' + (i + 1) + '个')">
+          {{ i + 1 }}. 尾号 {{ o.orderNo.slice(-4) }} · {{ o.newBeeMallOrderItemVOS[0]?.goodsName }}
           <ChevronRight :size="14" />
         </button>
       </div>
-      <div class="line system" v-if="busy"><p>正在核对订单…</p></div>
+      <div class="line system" v-if="busy">
+        <p>{{ busy }}</p>
+      </div>
     </div>
     <div v-if="deskId" class="desk-options">
       <a v-if="!connected" :href="'#/desk?room=' + deskId" target="_blank" rel="noopener" class="link">

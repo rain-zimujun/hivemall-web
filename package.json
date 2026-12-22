@@ -8,13 +8,16 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "dev:support": "vite --mode support --host 127.0.0.1",
     "dev:api": "vite --mode api --host 127.0.0.1",
     "check": "vue-tsc --noEmit",
     "format": "prettier --write src tests *.ts index.html",
     "build": "npm run check && vite build",
+    "build:support": "npm run check && vite build --mode support",
     "build:api": "npm run check && vite build --mode api",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run tests/unit",
+    "test:e2e:support": "playwright test --config playwright.support.config.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

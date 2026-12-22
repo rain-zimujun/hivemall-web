@@ -1,17 +1,44 @@
 export type ReplyAction =
-  'order' | 'orders' | 'cart' | 'account' | 'handoff' | 'shop' | 'status' | 'product'
-export type Decision = { text: string; actions?: ReplyAction[]; intent: string }
-type Context = { selected: boolean; productName?: string; productIntro?: string; productPrice?: string }
+  | 'order'
+  | 'orders'
+  | 'cart'
+  | 'account'
+  | 'handoff'
+  | 'shop'
+  | 'status'
+  | 'product'
+  | 'refundGuide'
+  | 'refundProgress'
+  | 'cancelGuide'
+  | 'withdrawGuide'
+  | 'addressGuide'
+export type Decision = {
+  text: string
+  actions?: ReplyAction[]
+  intent: string
+  context?: string
+  operation?: 'status' | 'handoff'
+}
+export type Context = {
+  selected: boolean
+  previous?: string
+  productName?: string
+  productIntro?: string
+  productPrice?: string
+}
 const decision = (intent: string, text: string, ...actions: ReplyAction[]): Decision => ({
   intent,
+  context: intent,
+  operation: intent === 'STATUS' ? 'status' : intent === 'HANDOFF' ? 'handoff' : undefined,
   text,
   actions,
 })
 
-// 网页内的保守演示路由。控制请求、实时数据、办理指引和知识答复使用不同分支。
+// 仅供未启用独立服务的离线演示。在线问答完全交由服务端路由。
 // 不允许这里调用订单写接口，也不能把口头肯定当成购物助手的确认。
 export function decide(raw: string, ctx: Context): Decision {
   const s = raw
+    .normalize('NFKC')
     .trim()
     .toLowerCase()
     .replace(/\s/g, '')
@@ -20,6 +47,23 @@ export function decide(raw: string, ctx: Context): Decision {
     .split(/[，。！；,;!?？]|但是|其实|改成|我是想|我要的是|只想|而是|还是想/)
     .filter(Boolean)
   const tail = clauses.at(-1) || ''
+  if (/^(算了|不用了|停一下|别说了|不要了)$/.test(tail)) return decision('STOP', '好的，先停在这里。')
+  if (ctx.previous === 'CLARIFY_REFUND') {
+    if (/^(第[一1]个|前者|怎么申请|怎么办理)$/.test(tail))
+      return decide('怎么办理退款', { ...ctx, previous: undefined })
+    if (/^(第[二2]个|后者)$/.test(tail)) return decide('查退款进度', { ...ctx, previous: undefined })
+  }
+  if (
+    ctx.previous &&
+    ['CLARIFY_REFUND', 'REFUND_GUIDE', 'AFTERSALE', 'REFUND_WITHDRAW'].includes(ctx.previous)
+  ) {
+    if (/^(那|帮我|我想)?(查一下|查询|查|看)?(进度|状态|到哪了|多久到账|钱呢)(呢|吗)?$/.test(tail))
+      return decide('查退款进度', { ...ctx, previous: undefined })
+    if (/^(那|我想)?(怎么|如何|在哪)?(撤回|撤销|取消)(申请)?(呢|啊|吗)?$/.test(tail))
+      return decide('怎么取消退款', { ...ctx, previous: undefined })
+  }
+  if (ctx.previous === 'MULTI' && /^第[一二12]个$/.test(tail))
+    return decide(/[一1]/.test(tail) ? '修改收货地址' : '查订单状态', { ...ctx, previous: undefined })
   const noHuman =
     /(别|不(?:用|想|需要|要|必)?|无需)(?:再|给我|帮我|找|转接?|联系|接通|找个){0,4}(人工|真人)/
   const yesHuman =
@@ -29,14 +73,22 @@ export function decide(raw: string, ctx: Context): Decision {
     humanClause &&
     yesHuman.test(humanClause) &&
     !noHuman.test(humanClause) &&
-    !/别|不要|不想|不用|无需|不是|不需要/.test(humanClause)
+    !/别|不要|不想|不用|无需|不是|不需要|没说要|怎么|如何|哪里|为什么/.test(humanClause)
   )
     return decision('HANDOFF', '正在请求人工接管。')
   if (/停一下|停止|别说了|(?:不用|不必|别|不要|不需要|无需|不想)(?:再|帮我|给我)*查/.test(tail))
     return decision('STOP', '好的，已停下。')
   if (/(?:改|修改|换|变更)(?:收货)?地址/.test(s) && /发货|出库|订单状态/.test(s))
-    return decision('MULTI', '你提到了修改地址和查询发货状态。想先看哪一项？', 'account', 'status')
-  if (/取消退款|撤(回|销)(了)?退款|不想退(款|货)|不要退(货|款)/.test(tail))
+    return decision('MULTI', '你提到了修改地址和查询发货状态。想先看哪一项？', 'addressGuide', 'status')
+  if (
+    /(?:不要|不想|别|不用|不是要|没说要|不).{0,8}(?:取消|撤回|撤销).{0,4}(?:退款|退货|售后)|退款(?:申请)?(?:不要|别|不用)(?:撤回|取消|撤销)/.test(
+      tail,
+    )
+  )
+    return decision('REFUND_WITHDRAW_DENIED', '好的，不撤回退款申请。我没有更改申请或订单。')
+  if (/(?:不想|不要|别|不用|没说要)(?:申请|办理)?退(?:货|款)/.test(tail))
+    return decision('REFUND_DENIED', '好的，我不会申请退款或退货。')
+  if (/(?:取消|撤回|撤销)(?:了|一下)?退款|退款(?:申请)?(?:怎么)?(?:撤回|取消|撤销)/.test(tail))
     return decision(
       'REFUND_WITHDRAW',
       '你问的是撤回售后申请。这里还不能办理撤回，也不会取消你的订单。',
@@ -51,7 +103,14 @@ export function decide(raw: string, ctx: Context): Decision {
     return decision('CANCEL_DENIED', '好的，我不会取消订单。需要帮你看看订单当前状态吗？', 'status')
   if (/(退货|退款|退钱|退单|售后|退换|换货|退回)/.test(tail)) {
     if (/^(退货|退款|售后)$/.test(tail))
-      return decision('CLARIFY_REFUND', '你想了解怎么办理售后，还是想查退款进度？')
+      return decision(
+        'CLARIFY_REFUND',
+        '你想了解怎么办理售后，还是想查退款进度？',
+        'refundGuide',
+        'refundProgress',
+      )
+    if (/(?:怎么办理|申请|怎么退)/.test(tail))
+      return decision('REFUND_GUIDE', '当前商城还没有在线退换货或申请退款的入口。', 'orders', 'handoff')
     return decision(
       'AFTERSALE',
       '当前商城没有接入退款进度或退换货办理。订单关闭也无法证明款项到账。',
@@ -140,4 +199,13 @@ export function decide(raw: string, ctx: Context): Decision {
     'orders',
     'handoff',
   )
+}
+
+// 只在已显示的选单快照内使用序号，不从自由文本或订单号猜选单。
+export function orderChoice(raw: string): number | undefined {
+  const choice = /^(?:就|选|我选|我要)?第?([一二两三四1-4])个(?:吧|订单)?[。.!！]?$/.exec(
+    raw.normalize('NFKC').replace(/\s/g, ''),
+  )?.[1]
+  if (!choice) return
+  return '一二三四'.includes(choice) ? '一二三四'.indexOf(choice) : choice === '两' ? 1 : Number(choice) - 1
 }

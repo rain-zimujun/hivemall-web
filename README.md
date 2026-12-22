@@ -19,6 +19,12 @@ npm run dev
 4. 在客服面板点「转人工」→「打开演示坐席页」→ 新标签页点「接单」。保留原商城页，在两个标签页分别发消息。结束接待后恢复自动问答。
 5. 从个人中心可以编辑地址、退出体验账号或重置示例数据。购物车、地址与订单保存在当前标签页的 `sessionStorage`，演示收藏保存在当前浏览器的 `localStorage`。请使用示例信息。
 
+## 使用独立客服
+
+启动 [support-router](https://github.com/rain-zimujun/support-router) 和商城客服网关后运行 `npm run dev:support`。这个模式保留示例商品与示例订单，通过 HTTP 调用真实的意图路由服务。可以依次问“退款”“查进度”“那怎么取消”“不要取消退款”。手机从底部导航「客服」进入。
+
+完整命令和部署约定见[独立客服接入指南](docs/support/integration.md)。使用 Java 业务接口时，在 `.env.local` 加入 `VITE_SUPPORT_ROUTER=true` 即可启用同一套客服。项目密钥只在商城服务端配置。
+
 ## 对接原项目
 
 先启动具备 MySQL、Redis、RabbitMQ 的 Java 服务。关闭同目录的普通开发进程后运行以下命令。
@@ -52,14 +58,14 @@ VITE_ALLOW_SIMULATED_PAYMENT=false
 | `components/Login.vue`、`pages/Account.vue` | `#/account`，登录、注册、个人中心和地址簿 | `/user/login`、`/user/register`、`/user/info`、`/user/logout`、`/address` |
 | `pages/Bag.vue` | `#/cart`、`#/checkout`，购物车和结算 | `/shop-cart`、`/shop-cart/settle`、`POST /saveOrder` |
 | `pages/Orders.vue` | `#/orders`、`#/orders/:no`，状态筛选、详情、二次确认 | `/order`、`/order/{orderNo}`、`/cancel` 与 `/finish` 子路径 |
-| `components/Support.vue`、`services/intent.ts` | 自助客服、选单、文字与可选语音交互 | 只读订单详情及列表。客服不会调用购物助手的写操作 |
+| `components/Support.vue`、`services/support.ts`、`services/intent.ts` | 客服、选单、文字与可选语音输入 | 独立模式调用同源 `POST /support/route`，订单列表及详情仍由商城只读查询 |
 | `pages/Desk.vue`、`services/desk.ts` | 演示坐席页 | 同源标签页 `BroadcastChannel`，仅演示模式注册路由 |
 
 请求类型集中在 `src/domain.ts`。`src/services/java.ts` 对接 Java，`src/services/demo.ts` 提供同一接口的本地实现。`src/store.ts` 负责登录、购物车和客服上下文。
 
 ## 客服能力边界
 
-当前交付包含商城用户端和坐席接待演示。没有实现完整的商品、用户等后台管理系统。客服内的小型规则集用于验证交互，未接入生产级路由服务、大模型、语音专线、真实人工排队、快递轨迹或退款到账查询。
+当前交付包含商城用户端和坐席接待演示。默认体验使用少量本地规则，启用独立客服后由项目知识库决定答复。网页未命中时给出澄清问题。已有 Python 购物助手可对其聊天入口的未命中问题继续走模型。尚未对接连续语音通话、电话线路、真实人工排队、快递轨迹或退款到账查询。
 
 语音输入需要支持语音识别的浏览器和麦克风权限。首次点击显示说明，再次点击才开始录入。浏览器的识别服务可能会联网，转写由用户核对后手动发送。播报尝试使用系统本地中文语音，缺少语音时继续使用文字。演示坐席仅用于同一浏览器、同一来源下的交互测试，请勿输入真实客户资料。
 
@@ -70,10 +76,12 @@ VITE_ALLOW_SIMULATED_PAYMENT=false
 | 命令 | 用途 |
 | --- | --- |
 | `npm run build` | 类型检查并生成演示版 `dist/` |
+| `npm run build:support` | 生成使用示例商品和独立客服的联调版 |
 | `npm run build:api` | 类型检查并生成 Java 对接版 `dist/`。正式部署请选择这个命令 |
 | `npm run preview` | 本机预览上次构建 |
 | `npm test` | 客服路由、订单状态、金额及请求封装单元测试 |
 | `npm run test:e2e` | 浏览器流程测试，使用 5187 与 5188 两个回环端口。接口测试使用拦截的模拟响应，独立于真实 Java 服务 |
+| `npm run test:e2e:support` | 在 5189 端口验证独立客服、手机端选单、转接与迟到回复处理，需先运行网关和独立服务 |
 | `npm run format` | 用 Prettier 整理源码 |
 
 Windows 测试默认使用本机 Edge。其他平台运行 `npx playwright install chromium` 安装 Chromium 后即可测试。可通过环境变量 `PW_CHANNEL` 调整浏览器。构建产物采用哈希路由，部署时静态托管 `dist/`，在同一来源另外配置 API 与图片的反向代理。Vite 的开发代理不会被打包到静态文件内。
