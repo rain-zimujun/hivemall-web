@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { decide, orderChoice } from '../../src/services/intent'
-import { requestSupport, SupportUnavailable } from '../../src/services/support'
+import { redact } from '../../src/services/desk'
+import { orderChoice, requestSupport, SupportUnavailable } from '../../src/services/support'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -75,22 +75,34 @@ describe('独立客服网关', () => {
   })
 })
 
-describe('离线演示', () => {
-  it('退款追问与改口不触发取消订单', () => {
-    let previous: string | undefined
-    for (const [text, intent] of [
-      ['退款', 'CLARIFY_REFUND'],
-      ['查进度', 'AFTERSALE'],
-      ['那怎么取消', 'REFUND_WITHDRAW'],
-      ['不要取消退款', 'REFUND_WITHDRAW_DENIED'],
-    ]) {
-      const answer = decide(text, { selected: true, previous })
-      expect(answer.intent).toBe(intent)
-      expect(answer.operation).toBeUndefined()
-      previous = answer.context
-    }
-    expect(decide('查进度', { selected: false }).intent).toBe('CLARIFY')
+describe('商城界面', () => {
+  it('只在商品上下文里展示商品资料', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          Response.json({
+            project: 'hivemall',
+            intent: 'PRODUCT',
+            reply: '请先选择商品。',
+            kind: 'action',
+            options: ['shop'],
+            action: 'product.summary',
+          }),
+        ),
+      ),
+    )
+    const signal = new AbortController().signal
+    expect((await requestSupport('这件多少钱', { selected: false }, signal)).text).toBe('请先选择商品。')
+    const item = await requestSupport(
+      '这件多少钱',
+      { selected: false, productName: '测试耳机', productPrice: '¥100' },
+      signal,
+    )
+    expect(item.text).toBe('测试耳机，¥100。')
+    expect(item.actions).toEqual(['product'])
   })
+  it('坐席摘要遮挡长数字', () => expect(redact('订单HM1234567890 手机13800000000')).not.toMatch(/\d{7,}/))
   it('序号必须是完整表达', () => {
     expect(orderChoice('第二个')).toBe(1)
     expect(orderChoice('我选第３个。')).toBe(2)

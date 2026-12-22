@@ -10,7 +10,11 @@ export default defineConfig(({ mode }) => {
     ['/api/v1/', '/upload/', '/goods-img/'].map((path) => [path, { target, changeOrigin: true }]),
   )
   // 本机只暴露客服路由，购物助手的聊天、确认和凭证不经过此前端代理。
-  if (mode === 'support' || env.VITE_SUPPORT_ROUTER === 'true') {
+  if (
+    mode === 'support' ||
+    env.VITE_SUPPORT_ROUTER === 'true' ||
+    (mode === 'api' && env.VITE_SUPPORT_ROUTER !== 'false')
+  ) {
     const gateway = env.SUPPORT_GATEWAY || 'http://127.0.0.1:8003'
     const Agent = gateway.startsWith('https:') ? HttpsAgent : HttpAgent
     proxy['^/support/route$'] = {

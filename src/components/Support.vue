@@ -17,8 +17,13 @@ import { useRouter } from 'vue-router'
 import { state, mall, showSupport, notify } from '../store'
 import { demo } from '../mode'
 import { type Order, formatPrice, statusText } from '../domain'
-import { orderChoice, type ReplyAction } from '../services/intent'
-import { remoteSupport, resolveSupport, SupportUnavailable } from '../services/support'
+import {
+  orderChoice,
+  remoteSupport,
+  requestSupport,
+  SupportUnavailable,
+  type ReplyAction,
+} from '../services/support'
 import { type ChatLine, type DeskLink, link, redact } from '../services/desk'
 import Art from './Art.vue'
 type Line = ChatLine & { actions?: ReplyAction[] }
@@ -61,17 +66,32 @@ const askAgain = new Set<ReplyAction>([
   'withdrawGuide',
   'addressGuide',
 ])
-const shortcuts = computed(() =>
+const shortcuts = computed<[string, ReplyAction][]>(() =>
   product.value
-    ? ['介绍这件商品', '怎么加购', '如何下单', '转人工']
-    : ['发货了吗', '怎么取消订单', '修改收货地址', '转人工'],
+    ? [
+        [remoteSupport ? '介绍这件商品' : '商品详情', 'product'],
+        [remoteSupport ? '怎么加购' : '浏览商品', 'shop'],
+        [remoteSupport ? '如何下单' : '查看购物车', 'cart'],
+        ['转人工', 'handoff'],
+      ]
+    : [
+        ['发货了吗', 'status'],
+        [
+          remoteSupport ? '怎么取消订单' : order.value ? '订单详情' : '订单列表',
+          order.value ? 'order' : 'orders',
+        ],
+        ['修改收货地址', 'account'],
+        ['转人工', 'handoff'],
+      ],
 )
 const welcome = () =>
-  order.value
-    ? '我已选中这笔订单。想了解发货状态，还是需要办理指引？'
-    : product.value
-      ? '你好，想了解这件商品的价格、规格，还是购买步骤？'
-      : '你好，我是小蜂。可以帮你查订单、找商品，或了解购物流程。'
+  !remoteSupport
+    ? '当前为自助模式。请用下方快捷按钮查单或打开相关页面。'
+    : order.value
+      ? '我已选中这笔订单。想了解发货状态，还是需要办理指引？'
+      : product.value
+        ? '你好，想了解这件商品的价格、规格，还是购买步骤？'
+        : '你好，我是小蜂。可以帮你查订单、找商品，或了解购物流程。'
 const lines = ref<Line[]>([{ from: 'bot', text: welcome() }])
 let previous: string | undefined
 let pending: AbortController | undefined
@@ -240,17 +260,21 @@ function handoff() {
         desk?.send({ type: 'busy', seat: e.seat })
         return
       }
-      if (!seat.value) say('演示坐席已接入，自动答复已暂停。', [], 'system')
+      if (!seat.value) say('演示坐席已接入。', [], 'system')
       seat.value = e.seat
       desk?.send({ type: 'joined', seat: e.seat })
     }
     if (e.type === 'message' && e.seat === seat.value && e.from === 'staff') say(e.text, [], 'staff')
     if (e.type === 'leave' && e.seat === seat.value) {
       leaveDesk()
-      say('本次演示接待已结束，可继续向小蜂提问。', [], 'system')
+      say(
+        remoteSupport ? '本次演示接待已结束，可继续向小蜂提问。' : '本次演示接待已结束，已回到自助服务。',
+        [],
+        'system',
+      )
     }
   })
-  say('已暂停自动回复。打开下方演示坐席页并点击接单，即可在两个标签页间对话。', [], 'system')
+  say('打开下方演示坐席页并点击接单，即可在两个标签页间对话。', [], 'system')
 }
 async function checkStatus(turn: number) {
   busy.value = '正在核对订单…'
@@ -277,7 +301,7 @@ async function checkStatus(turn: number) {
         : '这笔订单当前的状态是「' + statusText(s) + '」。'
   say(reply, ['order'])
 }
-async function send(value = input.value) {
+async function send(value = input.value, shortcut?: ReplyAction) {
   const text = value.trim().slice(0, 300)
   if (!text || (deskId.value && !connected.value)) return
   silence()
@@ -314,8 +338,19 @@ async function send(value = input.value) {
       if (turn === serial) previous = lastIntent
       return
     }
+    // 离线时只响应显式按钮，不对用户输入分类，也不内置客服知识库。
+    if (!remoteSupport) {
+      if (shortcut === 'handoff') handoff()
+      else if (shortcut === 'status') await checkStatus(turn)
+      else if (shortcut) go(shortcut)
+      else
+        say('自助模式下请用快捷按钮或进入对应页面查看。我没有替你操作。', [
+          order.value ? 'order' : 'orders',
+        ])
+      return
+    }
     const p = product.value
-    const result = await resolveSupport(
+    const result = await requestSupport(
       text,
       {
         previous: lastIntent,
@@ -347,7 +382,7 @@ async function send(value = input.value) {
 }
 function go(action: ReplyAction) {
   if (askAgain.has(action)) {
-    void send(actions[action])
+    void send(actions[action], action === 'handoff' || action === 'status' ? action : undefined)
     return
   }
   const target =
@@ -389,7 +424,7 @@ onUnmounted(() => {
 })
 function stopHandoff() {
   leaveDesk()
-  say('已回到自动问答。', [], 'system')
+  say(remoteSupport ? '已回到自动问答。' : '已回到自助服务。', [], 'system')
 }
 </script>
 <template>
@@ -413,8 +448,8 @@ function stopHandoff() {
                   ? '示例商城 · 智能问答'
                   : '智能问答 · 在线'
                 : demo
-                  ? '本地体验 · 自动回复'
-                  : '自助服务 · 商城问答'
+                  ? '本地体验 · 快捷自助'
+                  : '自助服务 · 快捷入口'
           }}
         </small>
       </div>
@@ -475,7 +510,9 @@ function stopHandoff() {
       <button class="link" @click="stopHandoff">结束接管</button>
     </div>
     <div v-else class="quick">
-      <button v-for="q in shortcuts" :key="q" @click="send(q)">{{ q }}</button>
+      <button v-for="[label, action] in shortcuts" :key="label" @click="send(label, action)">
+        {{ label }}
+      </button>
     </div>
     <p v-if="micHint" class="voice-tip">
       语音由浏览器识别，可能使用其在线服务。再次点麦克风开始，核对转写后手动发送。
@@ -498,7 +535,15 @@ function stopHandoff() {
         ref="composer"
         :disabled="!!deskId && !connected"
         aria-label="客服消息"
-        :placeholder="hearing ? '正在听…' : deskId && !connected ? '等待坐席接入…' : '输入想咨询的问题'"
+        :placeholder="
+          hearing
+            ? '正在听…'
+            : deskId && !connected
+              ? '等待坐席接入…'
+              : !remoteSupport && !connected
+                ? '请选择快捷入口或输入选单序号'
+                : '输入想咨询的问题'
+        "
         maxlength="300"
         autocomplete="off"
       />

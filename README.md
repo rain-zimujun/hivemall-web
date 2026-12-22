@@ -1,6 +1,6 @@
 # HiveMall 商城前端
 
-独立的 Vue 3、TypeScript、Vue Router 与 Vite 工程，放在 `hivemall-api/frontend/`。适配桌面和手机，按 [hivemall-api 的 09f2938 提交](https://github.com/rain-zimujun/hivemall-api/tree/09f2938fd06dbd7e80113cab9df90cc459a9f51c) 编写。运行前端不需要改动 Java、Python 或数据库。
+HiveMall 的独立商城前端，使用 Vue 3、TypeScript、Vue Router 与 Vite，适配桌面和手机。通过 HTTP 分别访问 [商城后端](https://github.com/rain-zimujun/hivemall-api) 和 [客服网关](https://github.com/rain-zimujun/support-router/tree/main/integrations/hivemall)。支持本地示例、独立客服联调和真实商城三种模式。
 
 ## 直接体验
 
@@ -11,21 +11,21 @@ npm ci
 npm run dev
 ```
 
-打开终端给出的本机地址，通常为 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)。默认使用体验账号、小蜂客服及 18 件示例商品。图片与内容仅用于演示。不会访问 Java、模型、运营商或支付系统。点击语音输入由浏览器单独处理，详见下文。
+打开终端给出的本机地址，通常为 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)。默认使用体验账号、快捷自助入口及 18 件示例商品。图片与内容仅用于演示。不会访问 Java、模型、运营商或支付系统。点击语音输入由浏览器单独处理，详见下文。
 
 1. 从首页「立即选购」打开耳机，选择数量，加入购物车或立即购买。可勾选部分商品、选择地址、提交订单、模拟支付并查看详情。
-2. 在「我的订单」打开一笔已出库的订单，点击「问这笔订单」，发“发货了吗”或“快递到哪个城市了”。小蜂会区分出库和承运商轨迹。
+2. 在「我的订单」打开一笔已出库的订单，点击「问这笔订单」，再点「发货了吗」查看当前订单状态。
 3. 输入“帮我取消订单”只会收到办理入口。订单状态只能在详情页确认操作后变更。
-4. 在客服面板点「转人工」→「打开演示坐席页」→ 新标签页点「接单」。保留原商城页，在两个标签页分别发消息。结束接待后恢复自动问答。
+4. 在客服面板点「转人工」→「打开演示坐席页」→ 新标签页点「接单」。保留原商城页，在两个标签页分别发消息。结束接待后恢复自助入口。
 5. 从个人中心可以编辑地址、退出体验账号或重置示例数据。购物车、地址与订单保存在当前标签页的 `sessionStorage`，演示收藏保存在当前浏览器的 `localStorage`。请使用示例信息。
 
 ## 使用独立客服
 
 启动 [support-router](https://github.com/rain-zimujun/support-router) 和商城客服网关后运行 `npm run dev:support`。这个模式保留示例商品与示例订单，通过 HTTP 调用真实的意图路由服务。可以依次问“退款”“查进度”“那怎么取消”“不要取消退款”。手机从底部导航「客服」进入。
 
-完整命令和部署约定见[独立客服接入指南](docs/support/integration.md)。使用 Java 业务接口时，在 `.env.local` 加入 `VITE_SUPPORT_ROUTER=true` 即可启用同一套客服。项目密钥只在商城服务端配置。
+完整命令和部署约定见[独立客服接入指南](docs/support/integration.md)。连接 Java 时默认启用同一套客服。在 `.env.local` 设置 `VITE_SUPPORT_ROUTER=false` 可仅保留快捷自助。项目密钥只在服务端配置。
 
-## 对接原项目
+## 对接商城后端
 
 先启动具备 MySQL、Redis、RabbitMQ 的 Java 服务。关闭同目录的普通开发进程后运行以下命令。
 
@@ -37,6 +37,8 @@ npm run dev:api
 
 ```dotenv
 MALL_SERVER=http://127.0.0.1:28019
+SUPPORT_GATEWAY=http://127.0.0.1:8003
+VITE_SUPPORT_ROUTER=true
 VITE_ALLOW_SIMULATED_PAYMENT=false
 ```
 
@@ -58,18 +60,18 @@ VITE_ALLOW_SIMULATED_PAYMENT=false
 | `components/Login.vue`、`pages/Account.vue` | `#/account`，登录、注册、个人中心和地址簿 | `/user/login`、`/user/register`、`/user/info`、`/user/logout`、`/address` |
 | `pages/Bag.vue` | `#/cart`、`#/checkout`，购物车和结算 | `/shop-cart`、`/shop-cart/settle`、`POST /saveOrder` |
 | `pages/Orders.vue` | `#/orders`、`#/orders/:no`，状态筛选、详情、二次确认 | `/order`、`/order/{orderNo}`、`/cancel` 与 `/finish` 子路径 |
-| `components/Support.vue`、`services/support.ts`、`services/intent.ts` | 客服、选单、文字与可选语音输入 | 独立模式调用同源 `POST /support/route`，订单列表及详情仍由商城只读查询 |
+| `components/Support.vue`、`services/support.ts` | 客服、选单、文字与可选语音输入 | 独立模式调用同源 `POST /support/route`，订单列表及详情仍由商城只读查询 |
 | `pages/Desk.vue`、`services/desk.ts` | 演示坐席页 | 同源标签页 `BroadcastChannel`，仅演示模式注册路由 |
 
 请求类型集中在 `src/domain.ts`。`src/services/java.ts` 对接 Java，`src/services/demo.ts` 提供同一接口的本地实现。`src/store.ts` 负责登录、购物车和客服上下文。
 
 ## 客服能力边界
 
-当前交付包含商城用户端和坐席接待演示。默认体验使用少量本地规则，启用独立客服后由项目知识库决定答复。网页未命中时给出澄清问题。已有 Python 购物助手可对其聊天入口的未命中问题继续走模型。尚未对接连续语音通话、电话线路、真实人工排队、快递轨迹或退款到账查询。
+当前交付包含商城用户端和坐席接待演示。离线体验只处理快捷按钮和已显示订单的序号选择。自由文本的意图和答复由独立客服维护。网页未命中时给出澄清问题。购物助手的内部聊天入口可将未命中问题交给模型，页面不直接访问该入口。尚未对接连续语音通话、电话线路、真实人工排队、快递轨迹或退款到账查询。
 
 语音输入需要支持语音识别的浏览器和麦克风权限。首次点击显示说明，再次点击才开始录入。浏览器的识别服务可能会联网，转写由用户核对后手动发送。播报尝试使用系统本地中文语音，缺少语音时继续使用文字。演示坐席仅用于同一浏览器、同一来源下的交互测试，请勿输入真实客户资料。
 
-[客服架构与三张详细图](docs/support/README.md) 和 [OpenAPI 接入提案](docs/support/support.openapi.yaml) 描述下一阶段的服务端会话、语音、电话授权和跨设备接管。这份接口文件供后续实现使用，当前商城不向未上线的客服接口发请求。
+[客服架构与三张详细图](https://github.com/rain-zimujun/support-router/tree/main/docs/architecture) 和 [OpenAPI 接入提案](https://github.com/rain-zimujun/support-router/blob/main/docs/architecture/support.openapi.yaml) 描述下一阶段的服务端会话、语音、电话授权和跨设备接管。这份接口文件供后续实现使用，当前商城不向未上线的客服接口发请求。
 
 ## 构建与验证
 
@@ -78,10 +80,11 @@ VITE_ALLOW_SIMULATED_PAYMENT=false
 | `npm run build` | 类型检查并生成演示版 `dist/` |
 | `npm run build:support` | 生成使用示例商品和独立客服的联调版 |
 | `npm run build:api` | 类型检查并生成 Java 对接版 `dist/`。正式部署请选择这个命令 |
-| `npm run preview` | 本机预览上次构建 |
-| `npm test` | 客服路由、订单状态、金额及请求封装单元测试 |
+| `npm run preview` | 本机预览上次构建。接口版追加 `-- --mode api`，客服联调版追加 `-- --mode support` |
+| `npm test` | 客服网关、订单状态、金额及请求封装单元测试 |
 | `npm run test:e2e` | 浏览器流程测试，使用 5187 与 5188 两个回环端口。接口测试使用拦截的模拟响应，独立于真实 Java 服务 |
 | `npm run test:e2e:support` | 在 5189 端口验证独立客服、手机端选单、转接与迟到回复处理，需先运行网关和独立服务 |
+| `npm run test:e2e:live` | 真实注册、搜索、下单、客服查单，需先准备[隔离测试环境](docs/support/integration.md#完整联调) |
 | `npm run format` | 用 Prettier 整理源码 |
 
 Windows 测试默认使用本机 Edge。其他平台运行 `npx playwright install chromium` 安装 Chromium 后即可测试。可通过环境变量 `PW_CHANNEL` 调整浏览器。构建产物采用哈希路由，部署时静态托管 `dist/`，在同一来源另外配置 API 与图片的反向代理。Vite 的开发代理不会被打包到静态文件内。

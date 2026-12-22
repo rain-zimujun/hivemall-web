@@ -1,7 +1,45 @@
-import { decide, type Context, type Decision, type ReplyAction } from './intent'
+export type ReplyAction =
+  | 'order'
+  | 'orders'
+  | 'cart'
+  | 'account'
+  | 'handoff'
+  | 'shop'
+  | 'status'
+  | 'product'
+  | 'refundGuide'
+  | 'refundProgress'
+  | 'cancelGuide'
+  | 'withdrawGuide'
+  | 'addressGuide'
+export type Decision = {
+  text: string
+  actions?: ReplyAction[]
+  intent: string
+  context?: string
+  operation?: 'status' | 'handoff'
+}
+export type Context = {
+  selected: boolean
+  previous?: string
+  productName?: string
+  productIntro?: string
+  productPrice?: string
+}
+
+// 只在已显示的选单快照内使用序号，不从自由文本或订单号猜选单。
+export function orderChoice(raw: string): number | undefined {
+  const choice = /^(?:就|选|我选|我要)?第?([一二两三四1-4])个(?:吧|订单)?[。.!！]?$/.exec(
+    raw.normalize('NFKC').replace(/\s/g, ''),
+  )?.[1]
+  if (!choice) return
+  return '一二三四'.includes(choice) ? '一二三四'.indexOf(choice) : choice === '两' ? 1 : Number(choice) - 1
+}
 
 export const remoteSupport =
-  import.meta.env.MODE === 'support' || import.meta.env.VITE_SUPPORT_ROUTER === 'true'
+  import.meta.env.MODE === 'support' ||
+  import.meta.env.VITE_SUPPORT_ROUTER === 'true' ||
+  (import.meta.env.MODE === 'api' && import.meta.env.VITE_SUPPORT_ROUTER !== 'false')
 export class SupportUnavailable extends Error {}
 
 // 只接受商城已有的按钮。服务端不能指定 URL、写接口、工具参数或要查询的订单号。
@@ -73,9 +111,4 @@ export async function requestSupport(text: string, ctx: Context, signal: AbortSi
   } catch {
     throw new SupportUnavailable()
   }
-}
-
-export async function resolveSupport(text: string, ctx: Context, signal: AbortSignal) {
-  if (remoteSupport) return requestSupport(text, ctx, signal)
-  return decide(text, ctx)
 }

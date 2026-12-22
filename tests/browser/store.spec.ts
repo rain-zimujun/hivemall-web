@@ -131,7 +131,8 @@ test('两个标签页人工接管，第二名坐席不能重复认领', async ({
   await button(seat, '发送').click()
   await expect(page.locator('.staff')).toContainText('收到，我是人工坐席')
   await button(seat, '结束接待').click()
-  await expect(page.getByText('本地体验 · 自动回复')).toBeVisible()
+  await expect(page.getByText('本地体验 · 快捷自助')).toBeVisible()
+  await expect(button(page, '发货了吗')).toBeVisible()
 })
 test('多个屏幕宽度无文档横向滚动，手机支持推荐切换', async ({ page }) => {
   await page.goto('/')
