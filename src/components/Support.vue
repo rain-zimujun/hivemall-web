@@ -1,0 +1,452 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import {
+  X,
+  SendHorizontal,
+  ChevronRight,
+  Headset,
+  Mic,
+  Volume2,
+  VolumeX,
+  Square,
+  ExternalLink,
+  Minus,
+  RotateCcw,
+} from '@lucide/vue'
+import { useRouter } from 'vue-router'
+import { state, mall, showSupport, notify } from '../store'
+import { demo } from '../mode'
+import { type Order, formatPrice, statusText } from '../domain'
+import { decide, type ReplyAction } from '../services/intent'
+import { type ChatLine, type DeskLink, link, redact } from '../services/desk'
+import Art from './Art.vue'
+type Line = ChatLine & { actions?: ReplyAction[] }
+const router = useRouter()
+const input = ref(''),
+  feed = ref<HTMLDivElement>(),
+  composer = ref<HTMLInputElement>()
+const order = ref<Order | null>(state.supportOrder),
+  product = ref(state.supportProduct)
+const options = ref<Order[]>([])
+const dialog = ref<HTMLElement>()
+const speaking = ref(false),
+  hearing = ref(false),
+  micHint = ref(false),
+  busy = ref(false)
+const deskId = ref(''),
+  seat = ref('')
+const connected = computed(() => !!seat.value)
+const actions: Record<ReplyAction, string> = {
+  order: '查看这笔订单',
+  orders: '我的订单',
+  cart: '购物车',
+  account: '收货地址',
+  handoff: '转人工',
+  shop: '浏览商品',
+  status: '查订单状态',
+  product: '商品详情',
+}
+const shortcuts = computed(() =>
+  product.value
+    ? ['介绍这件商品', '怎么加购', '如何下单', '转人工']
+    : ['发货了吗', '怎么取消订单', '修改收货地址', '转人工'],
+)
+const welcome = () =>
+  order.value
+    ? '我已选中这笔订单。想了解发货状态，还是需要办理指引？'
+    : product.value
+      ? '你好，想了解这件商品的价格、规格，还是购买步骤？'
+      : '你好，我是小蜂。可以帮你查订单、找商品，或了解购物流程。'
+const lines = ref<Line[]>([{ from: 'bot', text: welcome() }])
+let serial = 0,
+  desk: DeskLink | undefined,
+  recognition: Recognition | undefined
+type Recognition = {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  start(): void
+  abort(): void
+  onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void
+  onend: () => void
+  onerror: () => void
+}
+type VoiceWindow = Window & {
+  SpeechRecognition?: new () => Recognition
+  webkitSpeechRecognition?: new () => Recognition
+}
+const canDemoDesk = demo && typeof BroadcastChannel !== 'undefined' && location.protocol !== 'file:'
+const media = window as VoiceWindow
+function silence() {
+  if (speaking.value) window.speechSynthesis?.cancel()
+}
+function stopMic() {
+  const r = recognition
+  recognition = undefined
+  hearing.value = false
+  r?.abort()
+}
+function leaveDesk() {
+  desk?.send({ type: 'end' })
+  desk?.close()
+  desk = undefined
+  deskId.value = ''
+  seat.value = ''
+}
+function clear() {
+  serial++
+  silence()
+  stopMic()
+  leaveDesk()
+  order.value = null
+  product.value = null
+  options.value = []
+  busy.value = false
+  input.value = ''
+  state.supportOrder = null
+  state.supportProduct = null
+  lines.value = [{ from: 'bot', text: welcome() }]
+}
+function minimize() {
+  silence()
+  stopMic()
+  state.supportOpen = false
+}
+function scroll() {
+  nextTick(() => {
+    if (feed.value) feed.value.scrollTop = feed.value.scrollHeight
+  })
+}
+function say(text: string, list: ReplyAction[] = [], from: Line['from'] = 'bot') {
+  lines.value.push({ from, text, actions: list })
+  scroll()
+  if (!speaking.value || from !== 'bot' || !state.supportOpen) return
+  const engine = window.speechSynthesis
+  const voice = engine?.getVoices().find((v) => v.lang.toLowerCase().startsWith('zh') && v.localService)
+  if (!voice) {
+    speaking.value = false
+    notify('没有可用的本地中文语音，已保留文字回复')
+    return
+  }
+  engine.cancel()
+  const u = new SpeechSynthesisUtterance(text)
+  u.lang = 'zh-CN'
+  u.voice = voice
+  engine.speak(u)
+}
+function voice() {
+  if (speaking.value) {
+    silence()
+    speaking.value = false
+    return
+  }
+  if (!window.speechSynthesis) {
+    notify('当前浏览器没有语音播报功能')
+    return
+  }
+  window.speechSynthesis.getVoices()
+  speaking.value = true
+  notify('将尝试使用本地中文语音播报新回复')
+}
+function listen() {
+  if (hearing.value) {
+    stopMic()
+    return
+  }
+  const Rec = media.SpeechRecognition || media.webkitSpeechRecognition
+  if (!Rec) {
+    say('当前浏览器不支持语音输入，请使用键盘输入。', [], 'system')
+    return
+  }
+  if (!micHint.value) {
+    micHint.value = true
+    scroll()
+    return
+  }
+  silence()
+  try {
+    const r = new Rec()
+    recognition = r
+    r.lang = 'zh-CN'
+    r.continuous = false
+    r.interimResults = false
+    r.onresult = (event) => {
+      if (recognition === r) {
+        input.value = event.results[0][0].transcript.slice(0, 300)
+        composer.value?.focus()
+      }
+    }
+    r.onerror = () => {
+      if (recognition === r) {
+        say('暂时无法识别语音，请检查麦克风权限或改用文字。', [], 'system')
+        stopMic()
+      }
+    }
+    r.onend = () => {
+      if (recognition === r) {
+        hearing.value = false
+        recognition = undefined
+      }
+    }
+    r.start()
+    hearing.value = true
+  } catch {
+    stopMic()
+    say('无法打开麦克风，请改用文字。', [], 'system')
+  }
+}
+function handoff() {
+  if (!demo) {
+    say('当前还没有接入人工坐席。你可以先打开订单详情核对信息。', ['orders'])
+    return
+  }
+  if (!canDemoDesk) {
+    say('请在本地开发服务器打开商城，才能在第二个标签页体验人工接管。')
+    return
+  }
+  serial++
+  busy.value = false
+  silence()
+  stopMic()
+  deskId.value = crypto.randomUUID()
+  desk = link(deskId.value, (e) => {
+    if (e.type === 'hello')
+      desk?.send({
+        type: 'history',
+        seat: e.seat,
+        lines: lines.value.slice(-12).map((l) => ({ from: l.from, text: redact(l.text) })),
+      })
+    if (e.type === 'claim') {
+      if (seat.value && seat.value !== e.seat) {
+        desk?.send({ type: 'busy', seat: e.seat })
+        return
+      }
+      if (!seat.value) say('演示坐席已接入，自动答复已暂停。', [], 'system')
+      seat.value = e.seat
+      desk?.send({ type: 'joined', seat: e.seat })
+    }
+    if (e.type === 'message' && e.seat === seat.value && e.from === 'staff') say(e.text, [], 'staff')
+    if (e.type === 'leave' && e.seat === seat.value) {
+      leaveDesk()
+      say('本次演示接待已结束，可继续向小蜂提问。', [], 'system')
+    }
+  })
+  say('已暂停自动回复。打开下方演示坐席页并点击接单，即可在两个标签页间对话。', [], 'system')
+}
+async function checkStatus(turn: number) {
+  if (!state.user) {
+    say('需要登录后才能查询你的订单。', ['orders'])
+    return
+  }
+  if (!order.value) {
+    const result = await mall.orders(1)
+    if (turn !== serial) return
+    options.value = (result.list || []).slice(0, 4)
+    say(options.value.length ? '你想查哪一笔？请选择下面的订单。' : '暂时没有可查的订单。', ['orders'])
+    return
+  }
+  const fresh = await mall.order(order.value.orderNo)
+  if (turn !== serial) return
+  order.value = fresh
+  const s = fresh.orderStatus
+  const reply =
+    s === 3
+      ? '这笔订单已出库。我这里还看不到快递运到哪里了。'
+      : statusText(s) === '暂时无法确认'
+        ? '暂时无法确认这笔订单的状态。'
+        : '这笔订单当前的状态是「' + statusText(s) + '」。'
+  say(reply, ['order'])
+}
+async function send(value = input.value) {
+  const text = value.trim().slice(0, 300)
+  if (!text || (deskId.value && !connected.value)) return
+  silence()
+  stopMic()
+  const turn = ++serial
+  input.value = ''
+  options.value = []
+  lines.value.push({ from: 'user', text })
+  scroll()
+  if (connected.value) {
+    desk?.send({ type: 'message', seat: seat.value, from: 'user', text: redact(text) })
+    return
+  }
+  busy.value = true
+  try {
+    const p = product.value
+    const result = decide(text, {
+      selected: !!order.value,
+      productName: p?.goodsName,
+      productIntro: p?.goodsIntro,
+      productPrice: p ? '售价 ¥' + formatPrice(p.sellingPrice) : undefined,
+    })
+    if (result.intent === 'HANDOFF') handoff()
+    else if (result.intent === 'STATUS') await checkStatus(turn)
+    else say(result.text, result.actions)
+  } catch {
+    if (turn === serial) say('现在无法核对订单，请到订单页刷新后再试。', ['orders'])
+  } finally {
+    if (turn === serial) busy.value = false
+  }
+}
+function select(o: Order) {
+  product.value = null
+  order.value = o
+  void send('查订单状态')
+}
+function go(action: ReplyAction) {
+  if (action === 'status' || action === 'handoff') {
+    void send(actions[action])
+    return
+  }
+  const target =
+    action === 'order' && order.value
+      ? '/orders/' + encodeURIComponent(order.value.orderNo)
+      : action === 'product' && product.value
+        ? '/goods/' + product.value.goodsId
+        : action === 'shop'
+          ? '/browse'
+          : action === 'order'
+            ? '/orders'
+            : '/' + action
+  minimize()
+  void router.push(target)
+}
+function esc(e: KeyboardEvent) {
+  if (e.key === 'Escape' && state.supportOpen && !document.querySelector('dialog[open]')) minimize()
+}
+function focusWhenOpen() {
+  if (state.supportOpen) {
+    scroll()
+    nextTick(() => dialog.value?.focus({ preventScroll: true }))
+  }
+}
+watch(() => state.supportOpen, focusWhenOpen)
+onMounted(() => {
+  window.addEventListener('keydown', esc)
+  window.addEventListener('pagehide', leaveDesk)
+  focusWhenOpen()
+})
+onUnmounted(() => {
+  serial++
+  silence()
+  stopMic()
+  leaveDesk()
+  window.removeEventListener('keydown', esc)
+  window.removeEventListener('pagehide', leaveDesk)
+})
+function stopHandoff() {
+  leaveDesk()
+  say('已回到自动问答。', [], 'system')
+}
+</script>
+<template>
+  <button v-if="!state.supportOpen" class="support-fab" @click="showSupport()" aria-label="智能客服">
+    <span class="bot-mark"><Headset :size="25" /></span>
+    <span>智能客服</span>
+  </button>
+  <aside v-else aria-label="小蜂智能客服" ref="dialog" tabindex="-1" class="support-panel">
+    <header>
+      <span class="bot-mark"><Headset :size="23" /></span>
+      <div>
+        <h2>{{ connected ? '演示坐席' : '小蜂客服' }}</h2>
+        <small>
+          {{
+            deskId
+              ? connected
+                ? '人工接待中'
+                : '等待演示坐席接单'
+              : demo
+                ? '本地体验 · 自动回复'
+                : '自助服务 · 商城问答'
+          }}
+        </small>
+      </div>
+      <button
+        class="icon"
+        :title="speaking ? '关闭播报' : '开启播报'"
+        :aria-label="speaking ? '关闭播报' : '开启播报'"
+        @click="voice"
+      >
+        <Volume2 v-if="speaking" :size="18" />
+        <VolumeX v-else :size="18" />
+      </button>
+      <button v-if="!deskId" class="icon" title="新对话" aria-label="新对话" @click="clear">
+        <RotateCcw :size="17" />
+      </button>
+      <button class="icon" title="收起客服" aria-label="收起客服" @click="minimize">
+        <Minus v-if="connected" :size="19" />
+        <X v-else :size="19" />
+      </button>
+    </header>
+    <button
+      v-if="(order?.newBeeMallOrderItemVOS?.length || product) && !deskId"
+      class="context"
+      @click="go(order ? 'order' : 'product')"
+    >
+      <Art :src="order?.newBeeMallOrderItemVOS[0]?.goodsCoverImg || product?.goodsCoverImg" alt="" />
+      <span>
+        {{ order ? '当前订单 · 尾号 ' + order.orderNo.slice(-4) : '正在咨询' }}
+        <b>{{ order?.newBeeMallOrderItemVOS[0]?.goodsName || product?.goodsName }}</b>
+      </span>
+      <ChevronRight :size="17" />
+    </button>
+    <div class="chat-feed" ref="feed" aria-live="polite" role="log">
+      <div v-for="(l, i) in lines" :key="i" class="line" :class="l.from">
+        <p>{{ l.text }}</p>
+        <div v-if="i === lines.length - 1 && l.actions?.length && !deskId" class="chat-options">
+          <button v-for="a in l.actions" :key="a" @click="go(a)">
+            {{ actions[a] }}
+            <ChevronRight :size="14" />
+          </button>
+        </div>
+      </div>
+      <div v-if="options.length && !deskId" class="chat-options choices">
+        <button v-for="o in options" :key="o.orderNo" @click="select(o)">
+          尾号 {{ o.orderNo.slice(-4) }} · {{ o.newBeeMallOrderItemVOS[0]?.goodsName }}
+          <ChevronRight :size="14" />
+        </button>
+      </div>
+      <div class="line system" v-if="busy"><p>正在核对订单…</p></div>
+    </div>
+    <div v-if="deskId" class="desk-options">
+      <a v-if="!connected" :href="'#/desk?room=' + deskId" target="_blank" rel="noopener" class="link">
+        打开演示坐席页
+        <ExternalLink :size="14" />
+      </a>
+      <button class="link" @click="stopHandoff">结束接管</button>
+    </div>
+    <div v-else class="quick">
+      <button v-for="q in shortcuts" :key="q" @click="send(q)">{{ q }}</button>
+    </div>
+    <p v-if="micHint" class="voice-tip">
+      语音由浏览器识别，可能使用其在线服务。再次点麦克风开始，核对转写后手动发送。
+    </p>
+    <form @submit.prevent="send()" class="compose">
+      <button
+        type="button"
+        class="icon"
+        :class="{ recording: hearing }"
+        @click="listen"
+        :disabled="!!deskId"
+        :title="hearing ? '停止录音' : '语音输入'"
+        :aria-label="hearing ? '停止录音' : '语音输入'"
+      >
+        <Square v-if="hearing" :size="17" />
+        <Mic v-else :size="20" />
+      </button>
+      <input
+        v-model="input"
+        ref="composer"
+        :disabled="!!deskId && !connected"
+        aria-label="客服消息"
+        :placeholder="hearing ? '正在听…' : deskId && !connected ? '等待坐席接入…' : '输入想咨询的问题'"
+        maxlength="300"
+        autocomplete="off"
+      />
+      <button class="icon send" aria-label="发送" :disabled="!input.trim() || (!!deskId && !connected)">
+        <SendHorizontal :size="18" />
+      </button>
+    </form>
+  </aside>
+</template>
