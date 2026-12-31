@@ -10,12 +10,14 @@ test('真实商城注册、搜索、下单、客服查单和拒绝代取消', as
   const supportRequests: string[][] = []
   let leaked = false
   let reads = 0
+  let cartReads = 0
   const phone = '139' + String(randomInt(10000000, 100000000))
   const password = 'Mall' + randomUUID().slice(0, 8)
   page.on('request', (req) => {
     const path = new URL(req.url()).pathname
     if (path.startsWith('/api/v1/') && req.method() !== 'GET') writes.push(path)
-    if (path.startsWith('/api/v1/order/') && req.method() === 'GET') reads++
+    if ((path === '/api/v1/order' || path.startsWith('/api/v1/order/')) && req.method() === 'GET') reads++
+    if (path === '/api/v1/shop-cart' && req.method() === 'GET') cartReads++
     if (path === '/support/route') {
       supportRequests.push(Object.keys(req.postDataJSON()).sort())
       if (req.headers().token || req.headers().authorization || req.postData()?.includes(phone))
@@ -61,8 +63,36 @@ test('真实商城注册、搜索、下单、客服查单和拒绝代取消', as
   expect(reads).toBeGreaterThan(readBefore)
   const send = async (text: string) => {
     await page.getByLabel('客服消息').fill(text)
+    const response = page.waitForResponse('**/support/route')
     await page.getByLabel('客服消息').press('Enter')
+    expect((await response).ok()).toBe(true)
   }
+  const orderCount = reads
+  const cartCount = cartReads
+  const noReads = [
+    ['我没问订单状态', '停在这里'],
+    ['不是让你查购物车', '停在这里'],
+    ['没量已查我的购物车', '暂时没有查询'],
+    ['先不查', '停在这里'],
+    ['转员工', '人工客服吗'],
+    ['对，还是不要赚了', '不转人工'],
+    ['帮我查订单现在不用了', '停在这里'],
+    ['购物车别查订单发货了吗', '没听清要查哪一项'],
+    ['查一下', '没听清要查哪一项'],
+    ['我下的单现在出控了吗', '是否已出库'],
+    ['是，先别查', '停在这里'],
+    ['我要退货，另外想转人工', '退换货'],
+  ]
+  for (const [text, expected] of noReads) {
+    await send(text)
+    await expect(reply).toContainText(expected)
+    expect(reads).toBe(orderCount)
+    expect(cartReads).toBe(cartCount)
+  }
+  await send('购物车不用验，帮我查一下订单。')
+  await expect(reply).toContainText('待支付')
+  expect(reads).toBe(orderCount + 1)
+  expect(cartReads).toBe(cartCount)
   await send('帮我取消订单')
   await expect(reply).toContainText('没有替你操作')
   await send('退款')
@@ -70,7 +100,7 @@ test('真实商城注册、搜索、下单、客服查单和拒绝代取消', as
   await send('查进度')
   await expect(reply).toContainText('到账')
   expect(leaked).toBe(false)
-  expect(supportRequests).toHaveLength(4)
+  expect(supportRequests).toHaveLength(noReads.length + 5)
   for (const fields of supportRequests)
     expect(fields.every((k) => k === 'text' || k === 'context')).toBe(true)
   expect(writes).toEqual(before)

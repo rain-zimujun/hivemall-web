@@ -104,7 +104,12 @@ const actions: Record<ReplyAction, string> = {
   status: '查订单状态',
   product: '商品详情',
   refundGuide: '怎么办理退款',
+  refundPolicy: '退款条件',
   refundProgress: '查退款进度',
+  notReceived: '没收到',
+  received: '已经收到了',
+  cartQuery: '查购物车',
+  skipLookup: '先不查',
   tracking: '查物流',
   invoice: '怎么开发票',
   cancelGuide: '怎么取消订单',
@@ -115,7 +120,12 @@ const askAgain = new Set<ReplyAction>([
   'status',
   'handoff',
   'refundGuide',
+  'refundPolicy',
   'refundProgress',
+  'notReceived',
+  'received',
+  'cartQuery',
+  'skipLookup',
   'tracking',
   'invoice',
   'cancelGuide',
@@ -457,7 +467,9 @@ async function send(value = input.value, shortcut?: ReplyAction) {
       handoff()
       return
     }
-    if (result.operation === 'status') await checkStatus(turn)
+    if (canDemoDesk && result.intent === 'HANDOFF_GUIDE') {
+      say('当前是本地演示。点「转人工」后，可以在另一个标签页体验坐席接管。', ['handoff'])
+    } else if (result.operation === 'status') await checkStatus(turn)
     else if (result.operation === 'cart') await checkCart(turn)
     else if (result.keyword) await searchGoods(result.keyword, turn)
     else say(result.text, result.actions)

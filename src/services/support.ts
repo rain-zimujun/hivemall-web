@@ -8,7 +8,12 @@ export type ReplyAction =
   | 'status'
   | 'product'
   | 'refundGuide'
+  | 'refundPolicy'
   | 'refundProgress'
+  | 'notReceived'
+  | 'received'
+  | 'cartQuery'
+  | 'skipLookup'
   | 'tracking'
   | 'invoice'
   | 'cancelGuide'
@@ -32,11 +37,14 @@ export type Context = {
 
 // 只在已显示的选单快照内使用序号，不从自由文本或订单号猜选单。
 export function orderChoice(raw: string): number | undefined {
-  const choice = /^(?:就|选|我选|我要)?第?([一二两三四1-4])个(?:吧|订单)?[。.!！]?$/.exec(
-    raw.normalize('NFKC').replace(/\s/g, ''),
-  )?.[1]
+  const choice =
+    /^(?:就|选|我选|我要)?第?([零一二两三四五六七八九十]|[0-9]{1,2})(?:个|项|笔)(?:吧|订单)?[。.!！]?$/.exec(
+      raw.normalize('NFKC').replace(/\s/g, ''),
+    )?.[1]
   if (!choice) return
-  return '一二三四'.includes(choice) ? '一二三四'.indexOf(choice) : choice === '两' ? 1 : Number(choice) - 1
+  const ordinal = '零一二三四五六七八九十'.indexOf(choice.replace('两', '二'))
+  // Keep out-of-range replies in the order picker so the user can retry.
+  return (ordinal >= 0 ? ordinal : Number(choice)) - 1
 }
 
 export const remoteSupport =
@@ -56,7 +64,12 @@ const allowed = new Set<ReplyAction>([
   'status',
   'product',
   'refundGuide',
+  'refundPolicy',
   'refundProgress',
+  'notReceived',
+  'received',
+  'cartQuery',
+  'skipLookup',
   'tracking',
   'invoice',
   'cancelGuide',
@@ -103,7 +116,7 @@ export async function requestSupport(text: string, ctx: Context, signal: AbortSi
       context: r.context ?? undefined,
     }
     if (r.kind === 'action') {
-      if (r.action === 'order.status') result.operation = 'status'
+      if (r.action === 'order.status' && r.intent === 'STATUS') result.operation = 'status'
       if (r.action === 'cart.view' && r.intent === 'CART_VIEW') result.operation = 'cart'
       if (
         r.action === 'product.search' &&
@@ -114,8 +127,8 @@ export async function requestSupport(text: string, ctx: Context, signal: AbortSi
         text.includes(r.keyword)
       )
         result.keyword = r.keyword
-      if (r.action === 'handoff') result.operation = 'handoff'
-      if (r.action === 'product.summary' && ctx.productName) {
+      if (r.action === 'handoff' && r.intent === 'HANDOFF') result.operation = 'handoff'
+      if (r.action === 'product.summary' && r.intent === 'PRODUCT' && ctx.productName) {
         result.text =
           [ctx.productName, ctx.productIntro, ctx.productPrice].filter(Boolean).join('，') + '。'
         result.actions = ['product']

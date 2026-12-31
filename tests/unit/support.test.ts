@@ -67,6 +67,22 @@ describe('独立客服网关', () => {
     )
     expect((await ask()).operation).toBeUndefined()
   })
+  it.each([
+    ['ASK_ORDER', 'order.status'],
+    ['STOP', 'cart.view'],
+    ['NO_HANDOFF', 'handoff'],
+    ['ASK_LOOKUP', 'product.summary'],
+    ['STOP', 'product.search'],
+  ])('意图 %s 与动作 %s 不匹配不能触发操作', async (intent, action) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ ...status, intent, action, keyword: '发货' })),
+    )
+    const reply = await ask()
+    expect(reply.operation).toBeUndefined()
+    expect(reply.keyword).toBeUndefined()
+    expect(reply.text).toBe(status.reply)
+  })
   it('选择订单后，取消请求只给当前订单的办理入口', async () => {
     vi.stubGlobal(
       'fetch',
@@ -121,6 +137,10 @@ describe('商城界面', () => {
   it('序号必须是完整表达', () => {
     expect(orderChoice('第二个')).toBe(1)
     expect(orderChoice('我选第３个。')).toBe(2)
+    expect(orderChoice('第五笔')).toBe(4)
+    expect(orderChoice('第10个')).toBe(9)
+    expect(orderChoice('第零项')).toBe(-1)
+    expect(orderChoice('第二笔，先别查')).toBeUndefined()
     expect(orderChoice('不是第一个')).toBeUndefined()
     expect(orderChoice('第一个多少钱')).toBeUndefined()
     expect(orderChoice('HM123456789')).toBeUndefined()
