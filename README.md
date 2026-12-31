@@ -25,6 +25,8 @@ npm run dev
 
 完整命令和部署约定见[独立客服接入指南](docs/support/integration.md)。连接 Java 时默认启用同一套客服。在 `.env.local` 设置 `VITE_SUPPORT_ROUTER=false` 可仅保留快捷自助。项目密钥只在服务端配置。
 
+语音通话可选开启，支持插话、静音和等待。商城管理员可从页脚的“管理后台”或 `/#/admin/voice` 选择实时全双工或分段语音，配置模型、音色与凭证。详见[语音通话接入指南](docs/support/voice.md)。
+
 ## 对接商城后端
 
 先启动具备 MySQL、Redis、RabbitMQ 的 Java 服务。关闭同目录的普通开发进程后运行以下命令。
@@ -61,17 +63,19 @@ VITE_ALLOW_SIMULATED_PAYMENT=false
 | `pages/Bag.vue` | `#/cart`、`#/checkout`，购物车和结算 | `/shop-cart`、`/shop-cart/settle`、`POST /saveOrder` |
 | `pages/Orders.vue` | `#/orders`、`#/orders/:no`，状态筛选、详情、二次确认 | `/order`、`/order/{orderNo}`、`/cancel` 与 `/finish` 子路径 |
 | `components/Support.vue`、`services/support.ts` | 客服、选单、文字与可选语音输入 | 独立模式调用同源 `POST /support/route`，订单列表及详情仍由商城只读查询 |
+| `components/VoiceCall.vue`、`services/voice.ts` | 可选的实时语音通话 | 同源 `POST /support/voice/session` 签票，音频经 LiveKit 传输 |
+| `pages/VoiceAdmin.vue`、`services/voiceAdmin.ts` | 语音客服管理 | 通过独立管理会话访问 `/support/voice/admin/`，商城后端负责验证管理员 |
 | `pages/Desk.vue`、`services/desk.ts` | 演示坐席页 | 同源标签页 `BroadcastChannel`，仅演示模式注册路由 |
 
 请求类型集中在 `src/domain.ts`。`src/services/java.ts` 对接 Java，`src/services/demo.ts` 提供同一接口的本地实现。`src/store.ts` 负责登录、购物车和客服上下文。
 
 ## 客服能力边界
 
-当前交付包含商城用户端和坐席接待演示。离线体验只处理快捷按钮和已显示订单的序号选择。自由文本的意图和答复由独立客服维护。网页未命中时给出澄清问题。购物助手的内部聊天入口可将未命中问题交给模型，页面不直接访问该入口。尚未对接连续语音通话、电话线路、真实人工排队、快递轨迹或退款到账查询。
+离线体验支持快捷按钮和已显示订单的序号选择。独立客服处理自由文本和连续语音通话。语音咨询可以核对当前选中的订单状态，不执行写操作。尚未对接电话线路、真实人工排队、快递轨迹或退款到账查询。
 
 语音输入需要支持语音识别的浏览器和麦克风权限。首次点击显示说明，再次点击才开始录入。浏览器的识别服务可能会联网，转写由用户核对后手动发送。播报尝试使用系统本地中文语音，缺少语音时继续使用文字。演示坐席仅用于同一浏览器、同一来源下的交互测试，请勿输入真实客户资料。
 
-[客服架构与三张详细图](https://github.com/rain-zimujun/support-router/tree/main/docs/architecture) 和 [OpenAPI 接入提案](https://github.com/rain-zimujun/support-router/blob/main/docs/architecture/support.openapi.yaml) 描述下一阶段的服务端会话、语音、电话授权和跨设备接管。这份接口文件供后续实现使用，当前商城不向未上线的客服接口发请求。
+[历史架构草案](https://github.com/rain-zimujun/support-router/tree/main/docs/architecture) 和 [OpenAPI 接入提案](https://github.com/rain-zimujun/support-router/blob/main/docs/architecture/support.openapi.yaml) 保留早期设计。当前网页接口见[接入指南](docs/support/integration.md)。
 
 ## 构建与验证
 

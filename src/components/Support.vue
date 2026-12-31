@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import {
   X,
   SendHorizontal,
   ChevronRight,
   Headset,
   Mic,
+  Phone,
   Volume2,
   VolumeX,
   Square,
@@ -26,6 +27,57 @@ import {
 } from '../services/support'
 import { type ChatLine, type DeskLink, link, redact } from '../services/desk'
 import Art from './Art.vue'
+const voiceEnabled = import.meta.env.VITE_VOICE_ENABLED === 'true'
+const provider = ref<'openai' | 'siliconflow'>()
+let statusCheck = 0
+async function checkVoice() {
+  const id = ++statusCheck
+  if (!voiceEnabled || !state.supportOpen || VoiceCall.value || loadingCall.value) return
+  try {
+    const response = await fetch('/support/voice/status', {
+      headers: { 'X-Voice-Client': '1' },
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(4000),
+    })
+    const data = response.ok && (await response.json())
+    if (id === statusCheck)
+      provider.value =
+        data?.enabled === true && ['openai', 'siliconflow'].includes(data.provider)
+          ? data.provider
+          : undefined
+  } catch {
+    if (id === statusCheck) provider.value = undefined
+  }
+}
+const VoiceCall = shallowRef<typeof import('./VoiceCall.vue').default>()
+const loadingCall = ref(false)
+async function openCall() {
+  if (!voiceEnabled || !provider.value || loadingCall.value || busy.value || deskId.value) return
+  ++statusCheck
+  loadingCall.value = true
+  const turn = serial
+  try {
+    const module = await import('./VoiceCall.vue')
+    if (!loadingCall.value || !state.supportOpen || turn !== serial || busy.value || deskId.value) return
+    silence()
+    speaking.value = false
+    stopMic()
+    micHint.value = false
+    VoiceCall.value = module.default
+  } catch {
+    if (turn === serial && state.supportOpen) notify('通话组件加载失败，请稍后重试或继续文字咨询。')
+  } finally {
+    loadingCall.value = false
+  }
+}
+function backToChat() {
+  VoiceCall.value = undefined
+  provider.value = undefined
+  void checkVoice()
+  focusWhenOpen()
+}
 type Line = ChatLine & { actions?: ReplyAction[] }
 const router = useRouter()
 const input = ref(''),
@@ -147,6 +199,7 @@ function clear() {
   lines.value = [{ from: 'bot', text: welcome() }]
 }
 function minimize() {
+  loadingCall.value = false
   silence()
   stopMic()
   state.supportOpen = false
@@ -399,6 +452,7 @@ function go(action: ReplyAction) {
   void router.push(target)
 }
 function esc(e: KeyboardEvent) {
+  if (VoiceCall.value) return
   if (e.key === 'Escape' && state.supportOpen && !document.querySelector('dialog[open]')) minimize()
 }
 function focusWhenOpen() {
@@ -408,12 +462,15 @@ function focusWhenOpen() {
   }
 }
 watch(() => state.supportOpen, focusWhenOpen)
+watch(() => state.supportOpen, checkVoice, { immediate: true })
 onMounted(() => {
+  if (voiceEnabled) window.addEventListener('focus', checkVoice)
   window.addEventListener('keydown', esc)
   window.addEventListener('pagehide', leaveDesk)
   focusWhenOpen()
 })
 onUnmounted(() => {
+  window.removeEventListener('focus', checkVoice)
   serial++
   pending?.abort()
   silence()
@@ -428,7 +485,13 @@ function stopHandoff() {
 }
 </script>
 <template>
-  <button v-if="!state.supportOpen" class="support-fab" @click="showSupport()" aria-label="智能客服">
+  <VoiceCall
+    v-if="voiceEnabled && VoiceCall && provider"
+    :provider="provider"
+    :order-no="order?.orderNo"
+    @exit="backToChat"
+  />
+  <button v-else-if="!state.supportOpen" class="support-fab" @click="showSupport()" aria-label="智能客服">
     <span class="bot-mark"><Headset :size="25" /></span>
     <span>智能客服</span>
   </button>
@@ -437,7 +500,8 @@ function stopHandoff() {
       <span class="bot-mark"><Headset :size="23" /></span>
       <div>
         <h2>{{ connected ? '演示坐席' : '小蜂客服' }}</h2>
-        <small>
+        <small v-if="loadingCall" role="status">正在加载通话…</small>
+        <small v-else>
           {{
             deskId
               ? connected
@@ -453,6 +517,17 @@ function stopHandoff() {
           }}
         </small>
       </div>
+      <button
+        v-if="voiceEnabled && provider && !deskId"
+        class="icon"
+        title="语音通话"
+        aria-label="语音通话"
+        :disabled="!!busy || loadingCall"
+        :aria-busy="loadingCall"
+        @click="openCall"
+      >
+        <Phone :size="18" />
+      </button>
       <button
         class="icon"
         :title="speaking ? '关闭播报' : '开启播报'"

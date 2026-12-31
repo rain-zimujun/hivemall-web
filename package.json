@@ -18,12 +18,15 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run tests/unit",
     "test:e2e:support": "playwright test --config playwright.support.config.ts",
+    "test:voice": "node tests/voice/loopback.mjs",
+    "test:voice:switch": "node tests/voice/switch.mjs",
     "test:e2e:live": "playwright test --config playwright.live.config.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@lucide/vue": "^1.94.0",
     "blueimp-md5": "^2.19.0",
+    "livekit-client": "2.26.3",
     "vue": "^3.5.21",
     "vue-router": "^4.5.1"
   },

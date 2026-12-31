@@ -1,0 +1,258 @@
+.call-panel {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 52% 27%, #fff3bf, transparent 56%), linear-gradient(#fff9e6, #fff 81%);
+}
+.call-bar,
+.call-symbol,
+.call-mini,
+.call-mini button,
+.call-play,
+.call-buttons button {
+  display: flex;
+  align-items: center;
+}
+.call-bar {
+  padding: 16px 18px;
+  gap: 6px;
+}
+.call-symbol {
+  margin-right: auto;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.call-center {
+  text-align: center;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 24px;
+  gap: 9px;
+  min-height: 0;
+}
+.call-center h2 {
+  font-size: 24px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+.call-emblem {
+  position: relative;
+  margin: 20px auto 28px;
+  color: var(--yellow);
+  width: clamp(68px, 17dvh, 116px);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 12px #ffdd6436,
+    0 0 0 26px #ffe3802e,
+    0 12px 22px #9354001a;
+}
+.call-emblem.still {
+  color: #f6e8bc;
+  box-shadow: 0 0 0 14px #f2dda849;
+}
+.call-emblem.talking:after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid #ffca19;
+  border-radius: 50%;
+  animation: call-wave 1.5s ease-out infinite;
+}
+@keyframes call-wave {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-emblem.talking:after {
+    animation: none;
+  }
+}
+.call-desc {
+  font-size: 14px;
+  color: #67614c;
+  line-height: 1.75;
+}
+.call-clock,
+.call-mini b {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.call-clock {
+  font-weight: 600;
+  font-size: 17px;
+}
+.call-join {
+  margin: 0 25px 15px;
+  display: grid;
+  gap: 10px;
+}
+.call-join p {
+  color: #6d695c;
+  font-size: 12px;
+  line-height: 1.7;
+  margin-bottom: 6px;
+}
+.call-join .btn {
+  background: var(--yellow);
+  color: var(--ink);
+  height: 50px;
+  border-radius: 26px;
+  font-weight: 600;
+  gap: 10px;
+}
+.call-back,
+.call-play {
+  font-size: 14px;
+  min-height: 40px;
+  font-weight: 500;
+}
+.call-play {
+  text-decoration: underline;
+  gap: 6px;
+  text-underline-offset: 3px;
+}
+.call-log {
+  flex: none;
+  max-height: 21%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 5px 22px 12px;
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.call-log p {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.call-log b {
+  font-size: 12px;
+  color: #746a4e;
+  display: inline-block;
+  min-width: 32px;
+  margin-right: 6px;
+}
+.call-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 18px 14px 26px;
+  gap: 7px;
+}
+.call-buttons button {
+  font-size: 12px;
+  flex-direction: column;
+  gap: 9px;
+}
+.call-buttons span,
+.call-mini button:last-child {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #f1f1ef;
+}
+.call-buttons button[aria-pressed='true'] span {
+  background: var(--ink);
+  color: white;
+}
+.call-buttons button.call-end span,
+.call-mini button:last-child {
+  background: #df3c39;
+  color: #fff;
+}
+.call-mini {
+  position: fixed;
+  z-index: 36;
+  right: 20px;
+  bottom: max(40px, calc(env(safe-area-inset-bottom) + 22px));
+  gap: 6px;
+  border-radius: 32px;
+  background: #24241e;
+  color: #fff;
+  padding: 5px;
+  box-shadow: 0 4px 24px #0002;
+}
+.call-mini button:first-child {
+  gap: 7px;
+  font-size: 13px;
+  padding: 0 9px 0 13px;
+  min-height: 44px;
+}
+.call-mini button:first-child svg {
+  color: var(--yellow);
+}
+.call-mini button:last-child {
+  width: 44px;
+  height: 44px;
+}
+@media (max-width: 760px) {
+  .call-mini {
+    right: 12px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 610px) {
+  .call-bar {
+    padding: 6px 14px;
+  }
+  .call-center {
+    gap: 5px;
+  }
+  .call-center h2 {
+    font-size: 20px;
+  }
+  .call-emblem {
+    width: 68px;
+    margin: 8px auto 14px;
+    box-shadow: 0 0 0 9px #ffdd6436;
+  }
+  .call-log {
+    margin-bottom: 2px;
+    max-height: 19%;
+  }
+  .call-buttons {
+    padding: 10px 12px;
+  }
+  .call-buttons span {
+    width: 44px;
+    height: 44px;
+  }
+  .call-join {
+    margin-bottom: 7px;
+    gap: 4px;
+  }
+}
+@media (max-height: 435px) {
+  .call-emblem {
+    display: none;
+  }
+  .call-desc {
+    font-size: 12px;
+  }
+  .call-center {
+    padding: 3px 18px;
+  }
+  .call-join p {
+    line-height: 1.45;
+  }
+  .call-join .btn {
+    height: 42px;
+  }
+  .call-panel {
+    overflow-y: auto;
+  }
+  .call-panel .call-center {
+    flex: auto;
+    min-height: max-content;
+  }
+}

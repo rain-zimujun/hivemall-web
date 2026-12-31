@@ -20,6 +20,7 @@ export const state = reactive({
   authVersion: 0,
   pendingOrders: [] as string[],
   supportOpen: false,
+  voiceActive: false,
   supportOrder: null as Order | null,
   supportProduct: null as Product | null,
   supportVersion: 0,
@@ -47,6 +48,7 @@ export function resetSession() {
   state.pendingOrders = []
   state.favorites = []
   state.supportOpen = false
+  state.voiceActive = false
   state.supportOrder = null
   state.supportProduct = null
   state.supportVersion++
@@ -59,7 +61,7 @@ export function report(e: unknown) {
   notify(errorText(e))
 }
 export function showSupport(options: { order?: Order; product?: Product } = {}) {
-  if (options.order || options.product) {
+  if (!state.voiceActive && (options.order || options.product)) {
     state.supportOrder = options.order || null
     state.supportProduct = options.product || null
     state.supportVersion++

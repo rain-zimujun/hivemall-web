@@ -23,6 +23,43 @@ export default defineConfig(({ mode }) => {
       agent: new Agent({ keepAlive: true, maxSockets: 32 }),
     }
   }
+  // Local development only. Production injects this header in an authenticated
+  // backend. Never expose the service key via a VITE_ variable or to arbitrary origins.
+  if (env.VITE_VOICE_ENABLED === 'true' && env.VOICE_GATEWAY_KEY) {
+    const endpoints = new Map([
+      ['/support/voice/session', ['POST']],
+      ['/support/voice/status', ['GET']],
+      ['/support/voice/admin/login', ['POST']],
+      ['/support/voice/admin/logout', ['POST']],
+      ['/support/voice/admin/config', ['GET', 'PUT']],
+    ])
+    proxy['^/support/voice/'] = {
+      target: env.VOICE_GATEWAY || 'http://127.0.0.1:8004',
+      changeOrigin: true,
+      bypass(req) {
+        const host = req.headers.host || ''
+        const url = req.url || ''
+        const admin = url.startsWith('/support/voice/admin/')
+        if (
+          !endpoints.get(url)?.includes(req.method || '') ||
+          !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
+          (req.method !== 'GET' && req.headers.origin !== 'http://' + host) ||
+          (req.headers.origin && req.headers.origin !== 'http://' + host) ||
+          (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
+          (admin && req.headers['x-voice-admin'] !== '1') ||
+          (url === '/support/voice/status' && req.headers['x-voice-client'] !== '1')
+        ) {
+          return false
+        }
+        const cookie = req.headers.cookie?.split(/;\s*/).find((s) => /^hm_voice_admin=[\w-]{32}$/.test(s))
+        delete req.headers.cookie
+        if (admin && cookie) req.headers.cookie = cookie
+        delete req.headers.authorization
+        delete req.headers.token
+        req.headers['x-voice-key'] = env.VOICE_GATEWAY_KEY
+      },
+    }
+  }
   return {
     base: './',
     cacheDir: 'node_modules/.vite/' + mode,

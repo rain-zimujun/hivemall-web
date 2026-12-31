@@ -25,6 +25,12 @@ const router = createRouter({
     { path: '/checkout', component: Bag, meta: { title: '确认订单', member: true } },
     { path: '/orders/:no?', component: Orders, meta: { title: '我的订单', member: true } },
     { path: '/account', component: Account, meta: { title: '个人中心', member: true } },
+    { path: '/admin', redirect: '/admin/voice' },
+    {
+      path: '/admin/voice',
+      component: () => import('./pages/VoiceAdmin.vue'),
+      meta: { title: '语音客服 · 管理后台', admin: true },
+    },
     ...(demo ? [{ path: '/desk', component: Desk, meta: { title: '演示坐席工作台' } }] : []),
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

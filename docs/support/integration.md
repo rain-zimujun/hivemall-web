@@ -24,6 +24,8 @@ VITE_SUPPORT_ROUTER=true
 
 ## 调用边界
 
+如需连续语音通话，请单独开启 [LiveKit 语音通话](voice.md)。下面的文字问答配置无需修改。
+
 - 浏览器使用 `POST /support/route`，只传当前文本和可选的上一轮主题标记。请求不带登录凭证。网关固定请求 `/v1/projects/hivemall/route`。清空对话、切换账号或转接后重置主题。请勿在演示中输入隐私数据。
 - 网页只接受已知按钮和只读动作。在已展示的选单内处理序号。查单使用商城的登录态，重新请求订单列表或详情。聊天回复不能发起取消、退款或付款。
 - 识别逻辑、话术及回归样例统一维护在 [客服项目配置](https://github.com/rain-zimujun/support-router/blob/main/projects/hivemall.json) 和 [回归集](https://github.com/rain-zimujun/support-router/blob/main/tests/hivemall_cases.json)。网关故障时显示错误，不猜测答复。
@@ -37,6 +39,7 @@ VITE_SUPPORT_ROUTER=true
 | --- | --- |
 | `/api/v1/`、`/upload/`、`/goods-img/` | 商城后端，默认 28019 |
 | 仅 `POST /support/route` | 商城网关，默认 8003 |
+| 可选 `POST /support/voice/session` | 可信网关认证后向语音服务申请票据，默认 8004。详见[通话配置](voice.md) |
 
 路由密钥、模型密钥与购物助手内部凭证只保存在服务器上。请勿写入 `VITE_*`、静态文件或浏览器存储。
 
