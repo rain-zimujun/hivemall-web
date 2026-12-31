@@ -9,6 +9,8 @@ export type ReplyAction =
   | 'product'
   | 'refundGuide'
   | 'refundProgress'
+  | 'tracking'
+  | 'invoice'
   | 'cancelGuide'
   | 'withdrawGuide'
   | 'addressGuide'
@@ -55,6 +57,8 @@ const allowed = new Set<ReplyAction>([
   'product',
   'refundGuide',
   'refundProgress',
+  'tracking',
+  'invoice',
   'cancelGuide',
   'withdrawGuide',
   'addressGuide',
