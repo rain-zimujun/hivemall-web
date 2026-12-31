@@ -7,13 +7,14 @@ describe('Voice admin', () => {
   const saved: Settings = {
     version: 4,
     admin: 'admin',
+    delegation: 'agent',
     sources: { duplex: 'saved', pipeline: 'empty' },
     can_store_keys: true,
     environment: { duplex: false, pipeline: false },
     config: {
       enabled: true,
       mode: 'duplex',
-      duplex: { model: 'gpt-live-1', backend: 'gpt-6-luna', voice: 'marin' },
+      duplex: { model: 'gpt-live-1', voice: 'marin' },
       pipeline: { asr: 'asr', llm: 'chat', tts: 'tts', voice: 'anna' },
     },
   }

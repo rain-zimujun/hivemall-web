@@ -149,7 +149,8 @@ try {
   if ((await toggle.getAttribute('aria-checked')) === 'false') await toggle.click()
   await select('实时全双工')
   await admin.getByLabel('选择预设 · 实时语音模型', { exact: true }).selectOption('gpt-live-1')
-  await admin.getByLabel('后台推理模型', { exact: true }).fill('gpt-5.4-mini')
+  await admin.getByLabel('任务委派', { exact: true }).waitFor()
+  assert.equal(await admin.getByLabel('后台推理模型', { exact: true }).count(), 0)
   await admin.getByLabel('客服音色', { exact: true }).selectOption('cedar')
   await admin.getByLabel('OpenAI API 密钥').fill('local-duplex-only')
   const initial = await save()
@@ -178,7 +179,7 @@ try {
   await dial()
   const first = (await fixture()).peer
   assert.equal(first.model, 'gpt-live-1')
-  assert.equal(first.backend, 'gpt-5.4-mini')
+  assert.equal(first.delegation, 'client')
   assert.equal(first.voice, 'cedar')
   await select('分段语音')
   if (initial.sources.pipeline === 'empty') assert.equal(await button(admin, '保存设置').isDisabled(), true)

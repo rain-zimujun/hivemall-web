@@ -5,11 +5,12 @@ export type KeySource = 'saved' | 'environment' | 'empty' | 'locked'
 export interface VoiceConfig {
   enabled: boolean
   mode: Mode
-  duplex: { model: string; backend: string; voice: string }
+  duplex: { model: string; voice: string }
   pipeline: { asr: string; llm: string; tts: string; voice: string }
 }
 export interface Settings {
   admin: string
+  delegation: 'agent' | 'router'
   version: number
   config: VoiceConfig
   sources: Record<Mode, KeySource>

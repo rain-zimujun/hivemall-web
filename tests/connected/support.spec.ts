@@ -13,6 +13,32 @@ async function send(page: Page, text: string) {
 }
 const answer = (page: Page) => page.locator('.chat-feed .bot p').last()
 
+test('购物车和明确商品搜索只读当前商城数据，否定与办理不会误触发', async ({ page }) => {
+  await open(page)
+  await send(page, '先别给我读购物车')
+  await expect(answer(page)).toContainText('停在这里')
+  await send(page, '我的购物车里有什么')
+  await expect(answer(page)).toContainText('购物车共 2 件')
+  await expect(answer(page)).toContainText('Key75')
+  await send(page, '帮我搜一下耳机')
+  await expect(answer(page)).toContainText('HIVE Studio Pro')
+  await send(page, '帮我把耳机加入购物车')
+  await expect(answer(page)).toContainText('商品详情')
+  await send(page, '购物车里现在有几件')
+  await expect(answer(page)).toContainText('购物车共 2 件')
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+})
+
+test('近音词先核实，改口后不沿用先前的猜测', async ({ page }) => {
+  await open(page)
+  await send(page, '转员工')
+  await expect(answer(page)).toContainText('想找人工客服吗')
+  await expect(page.locator('.desk-options')).toHaveCount(0)
+  await send(page, '不是，我想问退款')
+  await expect(answer(page)).toContainText('退款')
+  await expect(page.locator('.desk-options')).toHaveCount(0)
+})
+
 test('真实服务连续追问与改口，清空后不延用之前的退款主题', async ({ page }) => {
   const outgoing: Record<string, unknown>[] = []
   page.on('request', (req) => {

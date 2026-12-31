@@ -303,12 +303,13 @@ onBeforeUnmount(() => {
                     :options="['gpt-live-1.1', 'gpt-live-1']"
                     live
                   />
-                  <ModelField
-                    id="responses"
-                    label="后台推理模型"
-                    v-model="draft.duplex.backend"
-                    :options="['gpt-6-luna', 'gpt-5.4-mini', 'gpt-6-sol']"
-                  />
+                  <label class="va-field">
+                    <span>任务委派</span>
+                    <input
+                      readonly
+                      :value="saved.delegation === 'agent' ? '商城购物智能体 · 只读' : '基础意图路由'"
+                    />
+                  </label>
                 </template>
                 <template v-else>
                   <ModelField
@@ -342,7 +343,14 @@ onBeforeUnmount(() => {
                   </span>
                 </label>
               </div>
-              <p class="va-note">可选择预设或填写对应服务商的模型 ID。</p>
+              <p v-if="mode === 'duplex'" class="va-note">
+                {{
+                  saved.delegation === 'agent'
+                    ? '复用购物智能体的模型和知识库。通话只支持查询，办理请回商城。'
+                    : '未配置购物智能体，当前使用本地规则和页面查询。'
+                }}
+              </p>
+              <p v-else class="va-note">可选择预设或填写对应服务商的模型 ID。</p>
             </section>
             <section class="va-credentials" aria-labelledby="va-key-heading">
               <h2 id="va-key-heading">服务凭证</h2>

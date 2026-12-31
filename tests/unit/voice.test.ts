@@ -41,6 +41,7 @@ function setup() {
     error: vi.fn(),
     blocked: vi.fn(),
     order: vi.fn().mockResolvedValue('1'),
+    lookup: vi.fn().mockResolvedValue('private'),
   }
   const room = Object.assign(new EventEmitter(), {
     connect: vi.fn(),
@@ -153,6 +154,21 @@ describe('Full-duplex call controls', () => {
     await link.sync('resume')
     expect(speaker.muted).toBe(false)
     expect(demo.fetch).toHaveBeenCalledOnce()
+  })
+  it('allows only the current agent to query and suppresses pending results on hold', async () => {
+    const { link, room, sink, receive } = demo
+    const request = { ...rpc, payload: '{"op":"cart"}' }
+    await link.start()
+    const [name, read] = room.registerRpcMethod.mock.calls[1]
+    expect(name).toBe('support.mall')
+    expect(await read({ ...request, callerIdentity: 'someone-else' })).toBe('unavailable')
+    expect(sink.lookup).not.toHaveBeenCalled()
+    expect(await read(request)).toBe('private')
+    const pending = read(request)
+    receive(snapshot(2, true))
+    expect(await pending).toBe('unavailable')
+    expect(await read(request)).toBe('unavailable')
+    expect(sink.lookup).toHaveBeenCalledTimes(2)
   })
   it('keeps orders in the browser and discards a read after hold or hangup', async () => {
     const { link, room, sink, receive } = demo

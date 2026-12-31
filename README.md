@@ -62,7 +62,9 @@ VITE_ALLOW_SIMULATED_PAYMENT=false
 
 按[网页通话接入指南](docs/support/voice.md)部署 LiveKit、语音服务和同源代理，再启用 `VITE_VOICE_ENABLED=true`。商城管理员通过页脚「管理后台」或 `/#/admin/voice` 登录，可以开关语音服务、选择通话方案、配置模型与音色。保存后只影响新通话。
 
-![语音客服管理页，已选择实时全双工，可配置实时语音模型、后台推理模型和音色](docs/screenshots/voice-admin.png)
+![语音客服管理页，已选择实时全双工，由商城购物智能体承接只读查询](docs/screenshots/voice-admin.png)
+
+全双工将业务问题交给现有购物智能体。顾客可以问「我的购物车里有什么」、搜索商品并追问价格，也能查询选中订单的状态。语音只做咨询和查询，加购、支付、取消订单仍在商城原页面办理。
 
 顾客从客服面板顶部的电话按钮进入持续通话。输入框旁的麦克风仅用于单次听写，文字经用户确认后再发送。模型密钥由语音服务保存，请勿放入 `VITE_*` 变量或静态文件。
 
@@ -80,7 +82,7 @@ VITE_ALLOW_SIMULATED_PAYMENT=false
 | [购物车与结算](src/pages/Bag.vue) | `#/cart`、`#/checkout` | 购物项、勾选结算、提交订单 |
 | [订单](src/pages/Orders.vue) | `#/orders`、`#/orders/:no` | 状态筛选、详情、取消和确认收货 |
 | [个人中心](src/pages/Account.vue) | `#/account` | 登录、注册、资料与地址簿 |
-| [文字客服](src/components/Support.vue)与[语音通话](src/components/VoiceCall.vue) | 商城内浮层 | 文字网关、只读查单和 LiveKit 通话 |
+| [文字客服](src/components/Support.vue)与[语音通话](src/components/VoiceCall.vue) | 商城内浮层 | 意图路由、商品与购物车查询、只读查单和 LiveKit 通话 |
 | [管理后台](src/pages/VoiceAdmin.vue) | `#/admin/voice` | 独立管理员会话与语音配置 |
 | [演示坐席](src/pages/Desk.vue) | `#/desk` | 示例模式下同源标签页通信 |
 

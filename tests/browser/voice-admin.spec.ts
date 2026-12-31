@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 const config = {
   enabled: true,
   mode: 'duplex',
-  duplex: { model: 'gpt-live-1.1', backend: 'gpt-6-luna', voice: 'marin' },
+  duplex: { model: 'gpt-live-1.1', voice: 'marin' },
   pipeline: {
     asr: 'FunAudioLLM/SenseVoiceSmall',
     llm: 'Qwen/Qwen3-8B',
@@ -13,6 +13,7 @@ const config = {
 }
 const snapshot = {
   admin: 'admin',
+  delegation: 'agent',
   config,
   version: 3,
   sources: { duplex: 'saved', pipeline: 'empty' },
@@ -42,6 +43,9 @@ test('管理页阻止覆盖新版本，并能在小屏上重新加载', async ({
   await page.goto('/#/admin')
   await expect(page.locator('.va-body')).toBeVisible()
   await expect(page.locator('.support-fab')).toHaveCount(0)
+  await expect(page.getByLabel('任务委派')).toHaveValue('商城购物智能体 · 只读')
+  await expect(page.getByLabel('任务委派')).not.toBeEditable()
+  await expect(page.getByLabel('后台推理模型')).toHaveCount(0)
   await page.getByText('分段语音', { exact: true }).click()
   const save = page.getByRole('button', { name: '保存设置' })
   await expect(save).toBeDisabled()

@@ -17,7 +17,8 @@ export type Decision = {
   actions?: ReplyAction[]
   intent: string
   context?: string
-  operation?: 'status' | 'handoff'
+  operation?: 'status' | 'handoff' | 'cart'
+  keyword?: string
 }
 export type Context = {
   selected: boolean
@@ -65,6 +66,7 @@ type Route = {
   kind: 'answer' | 'clarify' | 'action' | 'fallback'
   options: ReplyAction[]
   action?: string | null
+  keyword?: string | null
   context?: string | null
 }
 
@@ -98,6 +100,16 @@ export async function requestSupport(text: string, ctx: Context, signal: AbortSi
     }
     if (r.kind === 'action') {
       if (r.action === 'order.status') result.operation = 'status'
+      if (r.action === 'cart.view' && r.intent === 'CART_VIEW') result.operation = 'cart'
+      if (
+        r.action === 'product.search' &&
+        r.intent === 'PRODUCT_SEARCH' &&
+        typeof r.keyword === 'string' &&
+        r.keyword.trim().length >= 2 &&
+        r.keyword.length <= 32 &&
+        text.includes(r.keyword)
+      )
+        result.keyword = r.keyword
       if (r.action === 'handoff') result.operation = 'handoff'
       if (r.action === 'product.summary' && ctx.productName) {
         result.text =

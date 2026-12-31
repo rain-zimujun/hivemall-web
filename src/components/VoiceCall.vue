@@ -16,9 +16,10 @@ import {
 } from '@lucide/vue'
 import { state, mall, notify } from '../store'
 import { VoiceLink, type Phase } from '../services/voice'
+import { mallReader } from '../services/voiceLookup'
 import '../styles/call.css'
 
-const props = defineProps<{ orderNo?: string; provider: 'openai' | 'siliconflow' }>()
+const props = defineProps<{ orderNo?: string; productId?: number; provider: 'openai' | 'siliconflow' }>()
 const emit = defineEmits<{ exit: [] }>()
 const panel = ref<HTMLElement>()
 const phase = ref<Phase | 'idle' | 'failed'>('idle')
@@ -76,6 +77,7 @@ function begin() {
   latest.value = []
   elapsed.value = 0
   const id = state.authVersion
+  const lookup = mallReader(mall, props.productId)
   const session: VoiceLink = new VoiceLink({
     state(status, holding) {
       if (session !== call) return
@@ -115,6 +117,11 @@ function begin() {
       if (!props.orderNo) return 'select'
       const selected = await mall.order(props.orderNo)
       return session === call && state.authVersion === id ? String(selected.orderStatus) : 'unavailable'
+    },
+    async lookup(payload) {
+      if (!state.user || state.authVersion !== id) return 'login'
+      const data = await lookup(payload)
+      return session === call && state.authVersion === id ? data : 'unavailable'
     },
   })
   call = session
@@ -239,9 +246,7 @@ onUnmounted(() => {
       <p>
         通话音频将通过 LiveKit 发送给{{
           provider === 'openai' ? ' OpenAI' : '硅基流动'
-        }}。等待时仍会收音，可随时静音。请勿透露密码或验证码。{{
-          orderNo ? '查单仅核对当前订单状态。' : ''
-        }}
+        }}。按需查询商品、购物车和所选订单状态，办理请回商城。等待时仍收音，可静音。请勿透露密码或验证码。
       </p>
       <button class="btn primary" @click="begin">
         <Phone :size="19" />

@@ -20,6 +20,7 @@ type Sink = {
   blocked: (needsClick: boolean) => void
   error: (message: string) => void
   order: () => Promise<string>
+  lookup?: (payload: string) => Promise<string>
 }
 const decoder = new TextDecoder()
 const lost = '通话连接已断开，请重新拨打或使用文字客服。'
@@ -141,23 +142,28 @@ export class VoiceLink {
       if (peer.identity === this.agent && !this.reconnecting) this.fail('语音客服暂时离线，请稍后再试。')
     })
     room.on(RoomEvent.Disconnected, () => this.fail(lost))
-    room.registerRpcMethod('support.order', async ({ callerIdentity, payload }) => {
+    const read = async (callerIdentity: string, query: () => Promise<string>) => {
       if (
         this.closed ||
         !this.published ||
         this.waiting ||
         this.holdUnconfirmed ||
         this.syncing ||
-        callerIdentity !== this.agent ||
-        payload
+        callerIdentity !== this.agent
       )
         return 'unavailable'
       const sequence = this.serial
-      const code = await this.sink.order().catch(() => 'unavailable')
+      const code = await query().catch(() => 'unavailable')
       return this.closed || this.waiting || this.holdUnconfirmed || sequence !== this.serial
         ? 'unavailable'
         : code
-    })
+    }
+    room.registerRpcMethod('support.order', async ({ callerIdentity, payload }) =>
+      payload ? 'unavailable' : read(callerIdentity, () => this.sink.order()),
+    )
+    room.registerRpcMethod('support.mall', async ({ callerIdentity, payload }) =>
+      read(callerIdentity, () => this.sink.lookup?.(payload) ?? Promise.resolve('unavailable')),
+    )
   }
 
   async start(provider?: 'openai' | 'siliconflow') {

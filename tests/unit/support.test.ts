@@ -30,6 +30,21 @@ describe('独立客服网关', () => {
     expect(JSON.parse(init.body)).toEqual({ text: '发货了吗', context: 'hivemall/a1/ORDER_GUIDE' })
     expect(init.headers).toEqual({ 'Content-Type': 'application/json' })
   })
+  it('搜索仅使用用户明确说出的商品词，不信任任意查询参数', async () => {
+    const search = { ...status, intent: 'PRODUCT_SEARCH', action: 'product.search', keyword: '耳机' }
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(search))
+        .mockResolvedValueOnce(Response.json({ ...search, keyword: '更换搜索内容' }))
+        .mockResolvedValueOnce(Response.json({ ...search, action: 'cart.view' })),
+    )
+    const query = () => requestSupport('帮我搜耳机', { selected: false }, new AbortController().signal)
+    expect((await query()).keyword).toBe('耳机')
+    expect((await query()).keyword).toBeUndefined()
+    expect((await query()).operation).toBeUndefined()
+  })
   it('外部建议不能触发写操作、任意导航或越权查询', async () => {
     vi.stubGlobal(
       'fetch',

@@ -10,6 +10,8 @@ if (evidence) fs.mkdirSync(evidence, { recursive: true })
 const model = 'http://127.0.0.1:' + Number(process.env.VOICE_TEST_PORT || 15815)
 const mobile = process.argv.includes('--mobile')
 const long = process.argv.includes('--soak')
+const holdSeconds = long ? 901 : process.argv.includes('--long-hold') ? 540 : 0
+const agent = process.argv.includes('--agent-fixture')
 const restart = process.argv.includes('--drop-model')
 const order = process.argv.includes('--order')
 const fixture = async () => {
@@ -184,7 +186,8 @@ async function run() {
     const caller = await fixture()
     initialSession = caller.idx
     log('connected', pc0)
-    assert.deepEqual(caller.tools, ['consult_support'])
+    assert.equal(caller.delegation, 'client')
+    assert.deepEqual(caller.tools, [])
     await input({ text: '退款', tool: true })
     await page.getByText('小蜂在说话', { exact: true }).waitFor({ timeout: 5000 })
     await screen('speaking')
@@ -224,7 +227,7 @@ async function run() {
     await wait(2600)
     const held = await check('hold')
     assert.ok(held.energy - before.energy < 0.0001, 'unexpected audio while on hold')
-    if (long) await until((quietStart - t0) / 1000 + 901, 'hold')
+    if (holdSeconds) await until((quietStart - t0) / 1000 + holdSeconds, 'hold')
     const still = await check('hold-done')
     assert.ok(still.energy - before.energy < 0.0001)
     log('silence_verified', { holdSeconds: (performance.now() - quietStart) / 1000 })
@@ -274,6 +277,26 @@ async function run() {
     assert.match(final.result, order ? /已支付/ : /地址簿/)
     assert.doesNotMatch(final.result, /5038|HM\d+|1380000/)
     await screen('final')
+    if (agent) {
+      for (const [text, expected] of [
+        ['我的购物车里有什么', /共2件/],
+        ['帮我搜一下耳机', /HIVE Studio Pro.*1299/],
+        ['第一款多少钱', /1299/],
+        ['退款', /办理售后/],
+        ['第二个', /退款进度或到账时间/],
+        ['电子发票怎么开', /订单详情页申请发票/],
+        ['帮我取消订单', /订单详情|我的订单/],
+      ]) {
+        await input({ text, tool: true })
+        await untilOk(async () => Boolean((await fixture()).result))
+        const result = (await fixture()).result
+        assert.match(result, expected)
+        assert.doesNotMatch(result, /\[CONFIRM\]|cartItemId|goodsId|HM\d+|已取消/)
+        log('agent_query', { text, result })
+        await wait(2350)
+      }
+      s = await check('agent_queries_done')
+    }
     if (!long) {
       // Interrupt *during* a fresh burst. Keep sending the test tone to make
       // an unmuted tail observable in receiver stats even if the UI says hold.

@@ -354,6 +354,40 @@ async function checkStatus(turn: number) {
         : '这笔订单当前的状态是「' + statusText(s) + '」。'
   say(reply, ['order'])
 }
+async function searchGoods(keyword: string, turn: number) {
+  if (!state.user) return say('请先登录商城再搜索商品。', ['shop'])
+  const version = state.authVersion
+  try {
+    const { list } = await mall.search({ keyword, pageNumber: 1 })
+    if (turn !== serial || version !== state.authVersion) return
+    const matches = list.slice(0, 3).map((item) => item.goodsName + ' ¥' + formatPrice(item.sellingPrice))
+    say(matches.length ? matches.join('；') : '没有找到相关商品，换个关键词试试吧。', ['shop'])
+  } catch {
+    if (turn === serial && version === state.authVersion) say('暂时无法搜索，请在商城页面查看。', ['shop'])
+  }
+}
+async function checkCart(turn: number) {
+  if (!state.user) return say('请先登录商城再查询购物车。', ['cart'])
+  const version = state.authVersion
+  try {
+    const items = await mall.cart()
+    if (turn !== serial || version !== state.authVersion) return
+    const count = items.reduce((n, item) => n + item.goodsCount, 0)
+    const names = items
+      .slice(0, 3)
+      .map((i) => i.goodsName + ' × ' + i.goodsCount)
+      .join('、')
+    const amount = items.reduce((n, item) => n + Math.round(item.sellingPrice * 100) * item.goodsCount, 0)
+    say(
+      count
+        ? `购物车共 ${count} 件，商品合计 ¥${formatPrice(amount / 100)}。${names}${items.length > 3 ? '等' : ''}。`
+        : '你的购物车是空的。',
+      ['cart'],
+    )
+  } catch {
+    if (turn === serial && version === state.authVersion) say('暂时无法核对，请到购物车查看。', ['cart'])
+  }
+}
 async function send(value = input.value, shortcut?: ReplyAction) {
   const text = value.trim().slice(0, 300)
   if (!text || (deskId.value && !connected.value)) return
@@ -420,6 +454,8 @@ async function send(value = input.value, shortcut?: ReplyAction) {
       return
     }
     if (result.operation === 'status') await checkStatus(turn)
+    else if (result.operation === 'cart') await checkCart(turn)
+    else if (result.keyword) await searchGoods(result.keyword, turn)
     else say(result.text, result.actions)
     if (turn === serial) previous = result.context
   } catch (err) {
@@ -489,6 +525,7 @@ function stopHandoff() {
     v-if="voiceEnabled && VoiceCall && provider"
     :provider="provider"
     :order-no="order?.orderNo"
+    :product-id="product?.goodsId"
     @exit="backToChat"
   />
   <button v-else-if="!state.supportOpen" class="support-fab" @click="showSupport()" aria-label="智能客服">
